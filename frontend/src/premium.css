@@ -1,0 +1,118 @@
+
+/* Premium botanical studio refresh */
+:root{--forest:#183d2b;--forest-deep:#102b20;--olive:#718d68;--olive-dark:#47654b;--sage:#cbd9c5;--pale-sage:#e8efe5;--cream:#f4f6ee;--paper:#fffefa;--coral:#d98f78;--ink:#1c3427;--muted:#778477;--line:#dce5d9}
+body{background:radial-gradient(850px 500px at 92% 0%,#c8d9bf55,transparent 65%),linear-gradient(145deg,#f3f6ee,#e7eee4 58%,#f7f5ed);background-attachment:fixed}
+.workspace-header{background:#f9fbf5d9!important;border:1px solid #ffffffb5!important;box-shadow:0 12px 40px #1b402012!important;backdrop-filter:blur(22px)!important}
+.brand-symbol{background:linear-gradient(145deg,#315e43,#173b2a)!important;box-shadow:0 8px 18px #183d2b30}
+.page-view{animation:studioEnter .55s cubic-bezier(.2,.75,.2,1) both}@keyframes studioEnter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.overview-hero,.care-plan-card{box-shadow:0 24px 70px #17332626!important}.overview-hero{border-radius:30px!important;overflow:hidden}.overview-hero-image{transform:scale(1.01);transition:transform 1.2s cubic-bezier(.2,.7,.2,1)}.overview-hero:hover .overview-hero-image{transform:scale(1.055)}
+.check-form-card,.check-aside,.plant-report,.chat-panel,.suggestion-card,.buddy-note{border:1px solid #ffffffc9!important;box-shadow:0 18px 55px #23412a12!important;backdrop-filter:blur(18px)}.check-form-card{border-radius:28px!important;background:#fffefaed!important}
+.drop-area{border:1.5px dashed #9db69b!important;background:linear-gradient(145deg,#f4f8ef,#e9f0e5)!important;border-radius:24px!important;transition:.3s!important}.drop-area:hover,.drop-area.dragging{border-color:#537b58!important;background:#e4eee0!important;transform:translateY(-2px)}.upload-art{background:linear-gradient(145deg,#dce9d7,#c1d6bf)!important;box-shadow:inset 0 2px 8px #ffffffa8,0 12px 24px #23472a15!important}
+.chosen-image{border-radius:24px!important;overflow:hidden;position:relative}.chosen-image.scanning:after{content:"";position:absolute;left:5%;right:5%;height:3px;top:15%;background:linear-gradient(90deg,transparent,#b8f5ac,#fff,#b8f5ac,transparent);box-shadow:0 0 22px #b8f5ac;animation:leafScan 2.1s ease-in-out infinite}@keyframes leafScan{0%{top:12%;opacity:.4}50%{opacity:1}100%{top:88%;opacity:.5}}
+.btn-primary{background:linear-gradient(135deg,#315f43,#183d2b)!important;box-shadow:0 10px 24px #183d2b2b!important;border-radius:14px!important}.btn-primary:hover:not(:disabled){background:linear-gradient(135deg,#477b55,#234b35)!important;transform:translateY(-3px) scale(1.012)!important}
+.report-hero-card{background:linear-gradient(120deg,#edf4e9,#dce9d9)!important;border:1px solid #cbdcc7!important;border-radius:24px!important}.report-hero-card h3{font-size:clamp(25px,3vw,38px)!important;letter-spacing:-.04em}.report-hero-symbol{background:linear-gradient(145deg,#315f43,#183d2b)!important;box-shadow:0 12px 25px #1733262c}.report-assurance{background:#ffffffa8!important;border-radius:18px!important}
+.care-plan-card{border-radius:26px!important;background:radial-gradient(500px 300px at 90% 0%,#e4c68a25,transparent 60%),linear-gradient(145deg,#254f37,#102b20)!important}.model-alternatives{display:grid;gap:13px;padding:18px 20px;border-radius:20px;background:#f7faf4;border:1px solid #dfe9dc}.model-alternatives>div{display:grid;grid-template-columns:1fr auto;gap:8px 18px;align-items:center}.model-alternatives b{font-size:13px;color:#496c4b}.model-alternatives i{grid-column:1/-1;height:6px;background:#e2eadf;border-radius:99px;overflow:hidden}.model-alternatives i span{display:block;height:100%;background:linear-gradient(90deg,#789a70,#315f43);border-radius:99px}
+.model-only-note{display:flex;align-items:center;gap:12px;padding:17px 20px;border-radius:18px;background:#edf4e9;color:#365c3c;font-weight:650}.model-disclaimer{display:flex;gap:8px;align-items:flex-start;color:#738174;font-size:12px;line-height:1.6;margin:18px 0}.report-summary-copy{color:#536655;line-height:1.8}
+.home-plant-card,.collection-card,.resource-card,.shortcut-card,.stat-tile{border-radius:22px!important;box-shadow:0 10px 30px #193b2812!important}.home-plant-card:hover,.collection-card:hover,.resource-card:hover,.shortcut-card:hover{transform:perspective(900px) rotateX(1.5deg) rotateY(-1.5deg) translateY(-7px)!important;box-shadow:0 24px 48px #193b2828!important}.weather-card{border:1px solid #ffffff35!important;border-radius:24px!important}.chat-panel{border-radius:26px!important;background:#fffefaed!important}.chat-header{background:linear-gradient(110deg,#edf4e9,#e0ebdd)!important}.chat-bubble{border-radius:18px!important}.chat-soft-note{padding:10px 14px;color:#6d796b;font-size:12px}
+@media(max-width:720px){.workspace-header{border-radius:0 0 18px 18px!important}.check-form-card{padding:20px!important}.report-hero-card{display:grid!important;grid-template-columns:auto 1fr!important}.report-assurance{grid-column:1/-1!important}}@media(prefers-reduced-motion:reduce){.page-view{animation:none}.chosen-image.scanning:after{animation:none}}
+
+.report-review{background:#fff1df!important;color:#8b5a26!important}
+.unverified-result{background:linear-gradient(120deg,#f7f1e7,#eee9dc)!important;border-color:#e5d9c3!important}
+.verified-result{background:linear-gradient(120deg,#edf4e9,#dce9d9)!important}
+.verification-warning{display:flex;gap:14px;align-items:flex-start;padding:19px 21px;margin:18px 0;border:1px solid #ead9b9;border-radius:20px;background:#fff8eb;color:#76552b}
+.verification-warning>svg{flex:none;margin-top:2px}
+.verification-warning b{display:block;margin-bottom:5px;color:#63451f}
+.verification-warning p{margin:0;color:#7d6a4e;line-height:1.7;font-size:14px}
+
+/* Connected, tactile depth system across every workspace page */
+:root {
+  --depth-forest: #173b29;
+  --depth-leaf: #547b56;
+  --depth-sage: #dce8d8;
+  --depth-paper: #fbfcf7;
+  --depth-shadow: 0 24px 58px rgba(22, 53, 35, .13);
+}
+.workspace-main { perspective: 1500px; transform-style: preserve-3d; }
+.page-view { transform-style: preserve-3d; animation: pageFloatIn .48s cubic-bezier(.2,.75,.2,1) both; }
+@keyframes pageFloatIn { from { opacity: 0; transform: translateY(15px) rotateX(1deg); } to { opacity: 1; transform: translateY(0) rotateX(0); } }
+.workspace-header { box-shadow: 0 8px 28px rgba(24,61,43,.07); }
+.desktop-nav button { transition: transform .22s ease, background .22s ease, box-shadow .22s ease; }
+.desktop-nav button:hover { transform: translateY(-2px); }
+.desktop-nav button.active { box-shadow: inset 0 0 0 1px rgba(65,105,70,.12), 0 6px 16px rgba(41,81,49,.09); }
+.home-plant-card,.collection-card,.resource-card,.gallery-card,.shortcut-card,.report-info-card,.stat-tile,.experience-panel,.landing-resource,.history-item-button,.add-plant-tile,.collection-add,.weather-card,.quote-card,.resource-promo,.buddy-note,.suggestion-card,.check-tip,.check-steps,.visual-review-card,.report-block,.care-plan-card,.plant-dialog,.article-modal {
+  transform-style: preserve-3d;
+  transition: transform .32s cubic-bezier(.2,.7,.2,1), box-shadow .32s ease, border-color .25s ease;
+  will-change: transform;
+}
+.tilting { transform: perspective(1100px) rotateX(calc(var(--rx, 0) * 1deg)) rotateY(calc(var(--ry, 0) * 1deg)) translateY(-4px) translateZ(3px) !important; box-shadow: 0 28px 55px rgba(21,55,34,.20) !important; }
+.home-plant-card:hover,.collection-card:hover,.resource-card:hover,.shortcut-card:hover,.stat-tile:hover,.experience-panel:hover,.landing-resource:hover,.add-plant-tile:hover,.collection-add:hover,.visual-review-card:hover,.report-block:hover,.buddy-note:hover,.suggestion-card:hover,.check-tip:hover,.check-steps:hover {
+  transform: perspective(1100px) rotateX(2deg) rotateY(-2deg) translateY(-6px) translateZ(8px);
+  box-shadow: 0 26px 55px rgba(21,55,34,.16);
+}
+.btn-primary,.btn-cream,.btn-upload,.header-cta,.text-action,.water-mark,.water-done,.report-actions button,.chat-compose button,.category-filters button,.chat-tools button {
+  transition: transform .2s ease, box-shadow .2s ease, background .2s ease, filter .2s ease;
+}
+.btn-primary:hover:not(:disabled),.btn-cream:hover,.btn-upload:hover,.header-cta:hover,.text-action:hover,.water-mark:hover,.water-done:hover,.report-actions button:hover,.chat-compose button:hover:not(:disabled),.category-filters button:hover,.chat-tools button:hover {
+  transform: translateY(-2px) translateZ(4px);
+  filter: saturate(1.06);
+  box-shadow: 0 10px 22px rgba(28,65,38,.15);
+}
+.overview-hero { transform-style: preserve-3d; box-shadow: 0 28px 68px rgba(17,47,31,.19); }
+.overview-hero-copy { transform: translateZ(22px); }
+.overview-hero-image { transform-style: preserve-3d; }
+.overview-hero-image .image-label { transform: translateZ(30px); }
+.stat-tile { border: 1px solid rgba(255,255,255,.8); background: linear-gradient(145deg,rgba(255,255,255,.94),rgba(235,242,230,.9)); box-shadow: 0 12px 32px rgba(26,61,38,.08); }
+.shortcut-card { border: 1px solid rgba(255,255,255,.78); box-shadow: 0 14px 34px rgba(26,61,38,.09); }
+.collection-image img,.resource-image img,.home-plant-card img { transition: transform .65s cubic-bezier(.2,.7,.2,1), filter .5s ease; }
+.collection-card:hover .collection-image img,.resource-card:hover .resource-image img,.home-plant-card:hover .plant-image-button img { transform: scale(1.055); filter: saturate(1.06); }
+.garden-plant-status { position:absolute; left:14px; bottom:14px; z-index:2; padding:7px 10px; border-radius:99px; background:rgba(250,252,245,.9); color:#315c3b; font-size:9px; letter-spacing:.12em; font-weight:800; backdrop-filter:blur(12px); }
+.plant-remove { position:absolute; right:12px; top:12px; width:34px; height:34px; display:grid; place-items:center; border:1px solid #ffffffad; border-radius:50%; color:#294c35; background:#fbfcf0dd; backdrop-filter:blur(10px); cursor:pointer; transition:.2s ease; }
+.plant-remove:hover { transform:rotate(90deg) scale(1.06); background:#fff; }
+.history-item-button { text-align:left; cursor:pointer; border:1px solid rgba(255,255,255,.85); background:linear-gradient(150deg,#fffefa,#f0f5ec); border-radius:16px; padding:13px 15px; }
+.history-item-button:hover { transform:translateY(-3px); box-shadow:0 12px 24px rgba(23,59,41,.12); }
+.history-open { display:block; color:#668268; font-size:11px; margin-top:9px; font-weight:750; }
+.visual-review-card { padding:20px 22px; border-radius:21px; background:linear-gradient(145deg,#fbfcf7,#edf3e9); border:1px solid #dfe9da; box-shadow:0 12px 30px rgba(21,55,34,.07); }
+.visual-review-heading { display:flex; justify-content:space-between; align-items:center; gap:15px; margin-bottom:10px; }
+.visual-review-heading>b { color:#2f5739; font-size:14px; }
+.visual-review-card>p { color:#5e725e; line-height:1.7; font-size:14px; }
+.visual-tags { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+.visual-tags span { border:1px solid #d6e4d1; background:#fffefa; color:#436348; padding:7px 10px; border-radius:99px; font-size:11px; }
+.visual-possibilities { display:grid; gap:7px; margin-top:13px; padding-top:13px; border-top:1px solid #dce7d8; }
+.visual-possibilities small { color:#7a8e77; font-size:9px; font-weight:800; letter-spacing:.12em; }
+.visual-possibilities span { color:#586e57; font-size:12px; }
+.visual-possibilities b { color:#31583a; }
+.chat-panel { box-shadow:0 22px 58px rgba(22,53,35,.12); }
+.chat-header { box-shadow:inset 0 -1px rgba(255,255,255,.65); }
+.chat-bubble { box-shadow:0 7px 20px rgba(22,53,35,.055); }
+.chat-row.user .chat-bubble { transform:translateZ(5px); }
+.chat-row.assistant .chat-bubble { transform:translateZ(3px); }
+.chat-compose { box-shadow:0 12px 30px rgba(23,59,41,.08); }
+.landing-hero { transform-style:preserve-3d; }
+.landing-hero .hero-image { transform:scale(1.025); transition:transform 1.2s ease; }
+.landing-hero:hover .hero-image { transform:scale(1.06); }
+.landing-header,.landing-hero-copy,.hero-content { transform:translateZ(18px); }
+.scan-progress>div.on i { box-shadow:0 0 0 5px rgba(85,127,81,.14),0 0 18px rgba(85,127,81,.3); }
+.chosen-image { transform-style:preserve-3d; }
+.chosen-image img { transform:translateZ(5px); }
+.report-hero-card { box-shadow:0 18px 38px rgba(29,72,42,.09); }
+.report-hero-symbol { transform:translateZ(18px); }
+.report-assurance { transform:translateZ(12px); }
+.add-plant-tile,.collection-add { border:1px dashed #9eb79a; background:linear-gradient(145deg,#f6faf2,#e4eee0); }
+.add-plant-tile:hover,.collection-add:hover { border-style:solid; }
+.global-notice { box-shadow:0 15px 38px rgba(25,66,37,.12); backdrop-filter:blur(16px); }
+.mobile-tabbar { box-shadow:0 -10px 35px rgba(27,64,39,.09); backdrop-filter:blur(22px); }
+@media (hover:none) {
+  .tilting,.home-plant-card:hover,.collection-card:hover,.resource-card:hover,.shortcut-card:hover,.stat-tile:hover { transform:none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-view,.home-plant-card,.collection-card,.resource-card,.shortcut-card,.stat-tile,.chat-bubble,.overview-hero-image { animation:none !important; transition:none !important; }
+}
+
+.insight-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin:18px 0; }
+.insight-card { min-width:0; padding:20px 21px; border:1px solid #dfe9da; border-radius:21px; background:linear-gradient(145deg,#fffefa,#eef4e9); box-shadow:0 12px 28px rgba(21,55,34,.065); }
+.insight-card-soft { background:linear-gradient(145deg,#f8f4e9,#f0eadb); border-color:#e8dfc9; }
+.insight-card h3 { margin:8px 0 12px; color:#294c34; font-size:20px; letter-spacing:-.025em; }
+.insight-card ul { margin:0; padding-left:18px; display:grid; gap:9px; color:#63745f; font-size:13px; line-height:1.65; }
+.insight-card p { color:#63745f; font-size:13px; line-height:1.7; }
+@media(max-width:720px){ .insight-grid { grid-template-columns:1fr; } .visual-review-heading { align-items:flex-start; flex-direction:column; } }
+.btn-primary,.btn-cream,.btn-upload,.header-cta { transform:translate3d(var(--bx,0px),var(--by,0px),0); }

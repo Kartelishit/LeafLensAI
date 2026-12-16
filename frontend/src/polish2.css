@@ -1,0 +1,61 @@
+/* LeafLensAI polish v2 — aesthetic + UX refinement */
+:root{--r-lg:26px;--r-md:18px;--glow:0 0 0 4px #f28f7530}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:1;opacity:.05;mix-blend-mode:multiply;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+/* typography */
+h1,h2,h3{letter-spacing:-.02em;line-height:1.05}
+.page-heading h1{font-size:clamp(40px,6vw,76px);line-height:.98}
+.page-heading h1 em,h2 em,h3 em{font-style:italic;color:var(--coral);font-weight:500}
+.eyebrow{letter-spacing:.14em;font-size:11px;font-weight:800}
+.page-heading p{max-width:56ch;font-size:16.5px;line-height:1.65;color:#4d5c50}
+/* surfaces */
+.check-form-card,.chat-panel,.report-block,.report-info-card,.suggestion-card,.collection-card,.home-plant-card,.resource-card{border-radius:var(--r-lg);border:1px solid #20392d12;box-shadow:var(--shadow-sm);background:var(--paper)}
+.care-plan-card,.overview-hero,.garden-banner,.library-hero{border-radius:32px;box-shadow:var(--shadow-md)}
+.care-plan-card{background:linear-gradient(145deg,#2c5543,#173326)}
+.btn-primary{background:linear-gradient(135deg,#7a8a45,#566632);box-shadow:0 8px 22px #566632529,inset 0 1px 0 #ffffff40;border-radius:999px}
+.btn-cream{border-radius:999px;box-shadow:var(--shadow-sm)}
+/* forms */
+.form-fields input,.form-fields textarea,.library-search input,.chat-compose input{border-radius:16px;border:1.5px solid var(--line);background:#fff;transition:border-color .2s,box-shadow .2s}
+.form-fields input:focus,.form-fields textarea:focus,.chat-compose input:focus{outline:none;border-color:var(--olive);box-shadow:0 0 0 4px #6b793f2b}
+.drop-area{border:2px dashed #6b793f66;border-radius:var(--r-lg);background:repeating-linear-gradient(135deg,#f2f0e3,#f2f0e3 14px,#ecead9 14px,#ecead9 28px);transition:all .3s var(--ease)}
+.drop-area:hover,.drop-area.dragging{border-color:var(--coral);transform:scale(1.01);box-shadow:var(--glow)}
+.chosen-image img{border-radius:var(--r-lg)}
+/* chat */
+.chat-row.user .chat-bubble{background:linear-gradient(135deg,#2c5543,#173326);color:#f7f5e9;border-radius:20px 20px 6px 20px;box-shadow:var(--shadow-sm)}
+.chat-row.assistant .chat-bubble{background:#f2f0e3;border-radius:20px 20px 20px 6px}
+.suggestion-card button{border-radius:14px;transition:all .25s var(--ease)}
+.suggestion-card button:hover{transform:translateX(4px);background:var(--pale-sage)}
+/* dashboard stats */
+.stats-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin:22px 0 8px}
+.stat-tile{background:var(--paper);border:1px solid #20392d12;border-radius:var(--r-md);padding:18px 20px;display:grid;gap:4px;box-shadow:var(--shadow-sm)}
+.stat-tile b{font-family:'Playfair Display',serif;font-size:38px;line-height:1;color:var(--forest)}
+.stat-tile span{font-size:11px;font-weight:800;letter-spacing:.12em;color:var(--muted)}
+.stat-tile.accent{background:linear-gradient(135deg,#f6b19e,#f28f75)}.stat-tile.accent b,.stat-tile.accent span{color:#3a1d14}
+.progress-card{background:var(--paper);border:1px solid #20392d12;border-radius:var(--r-md);padding:18px 22px;margin:18px 0;display:grid;gap:10px;box-shadow:var(--shadow-sm)}
+.progress-card div:first-child{display:flex;justify-content:space-between;font-weight:700;color:var(--forest)}
+.progress-track{height:10px;border-radius:99px;background:var(--pale-sage);overflow:hidden}
+.progress-track i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--olive),var(--coral));transition:width .8s var(--ease)}
+/* guide */
+.key-points{list-style:none;padding:0;margin:20px 0;display:grid;gap:10px}
+.key-points li{display:flex;gap:12px;padding:14px 16px;border-radius:14px;background:var(--pale-sage);line-height:1.5}
+.key-points li::before{content:"✳";color:var(--coral);font-weight:800}
+.article-modal{border-radius:30px;max-height:90vh;overflow:auto}
+.resource-card{text-align:left}
+.category-filters button{border-radius:999px;transition:all .25s var(--ease)}
+.category-filters button.selected{background:var(--forest);color:var(--cream);box-shadow:var(--shadow-sm)}
+/* mobile */
+@media(max-width:720px){.page-heading h1{font-size:40px}.stat-tile b{font-size:30px}.care-plan-card,.overview-hero{border-radius:24px}.global-notice{bottom:110px}}
+@media print{.workspace-header,.mobile-tabbar,.workspace-footer,.report-actions,.check-form-card,.check-aside,.report-end{display:none!important}body::before{display:none}}
+/* v3 features: voice + weather */
+.chat-tools{gap:14px;align-items:center}
+.chat-tools button.on{color:var(--coral)}
+.chat-compose .mic{background:var(--pale-sage);color:var(--forest);position:relative}
+.chat-compose .mic.live{background:var(--coral);animation:micPulse 1.2s ease-out infinite}
+@keyframes micPulse{0%{box-shadow:0 0 0 0 #f28f7599}100%{box-shadow:0 0 0 16px #f28f7500}}
+.weather-card{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center;margin:22px 0 4px;padding:20px 24px;border-radius:var(--r-lg);color:#f7f5e9;background:linear-gradient(135deg,#2c5543,#173326);box-shadow:var(--shadow-md);position:relative;overflow:hidden}
+.weather-card::after{content:"";position:absolute;right:-40px;top:-40px;width:180px;height:180px;border-radius:50%;background:radial-gradient(#f28f7555,transparent 70%)}
+.weather-card .temp{font-family:'Playfair Display',serif;font-size:58px;line-height:1}
+.weather-card small{letter-spacing:.14em;font-weight:800;font-size:11px;opacity:.7}
+.weather-card p{margin:6px 0 0;font-size:15px;line-height:1.5;max-width:60ch;position:relative;z-index:1}
+.weather-card .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;position:relative;z-index:1}
+.weather-card .chips span{padding:5px 12px;border-radius:99px;background:#ffffff1f;font-size:12px;font-weight:700}
+@media(max-width:560px){.weather-card{grid-template-columns:1fr}.weather-card .temp{font-size:46px}}

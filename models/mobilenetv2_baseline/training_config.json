@@ -1,0 +1,23 @@
+{
+    "architecture": "MobileNetV2",
+    "pretrained_weights": "ImageNet",
+    "classes": 215,
+    "input_size": [
+        224,
+        224
+    ],
+    "batch_size": 16,
+    "epochs": 5,
+    "seed": 42,
+    "optimizer": "Adam",
+    "initial_learning_rate": 0.0003,
+    "backbone_trainable": false,
+    "augmentation": [
+        "random_horizontal_vertical_flip",
+        "random_rotation",
+        "random_zoom",
+        "random_contrast"
+    ],
+    "class_weighting": "clipped_square_root_inverse_frequency",
+    "test_set_used": false
+}

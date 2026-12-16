@@ -1,0 +1,12 @@
+{
+    "test_samples": 14480,
+    "num_classes": 215,
+    "top1_accuracy": 0.675,
+    "top5_accuracy": 0.8779696132596685,
+    "macro_precision": 0.3730057755150122,
+    "macro_recall": 0.3969635350381239,
+    "macro_f1": 0.3574415068126952,
+    "weighted_precision": 0.7399581100724014,
+    "weighted_recall": 0.675,
+    "weighted_f1": 0.6721219019198397
+}
