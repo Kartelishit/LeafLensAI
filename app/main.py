@@ -32,7 +32,7 @@ GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
 
-def groq_text(prompt, max_tokens=500, temperature=0.3):
+def groq_text(prompt, max_tokens=220, temperature=0.3):
     if not GROQ_API_KEY:
         raise RuntimeError("Groq API key is missing")
 
@@ -591,14 +591,23 @@ Recent conversation:
 
 User: {payload.message}
 
-Keep answers concise and practical. Ask only essential follow-up questions.
+RESPONSE STYLE:
+- Answer the exact question immediately.
+- Keep replies around 50-90 words. Use fewer when possible.
+- Use simple, natural, conversational language.
+- Never use Markdown bold, asterisks, headings or long introductions.
+- Avoid repeating information or asking unnecessary questions.
+- Give only the most useful practical actions.
+- Use short numbered steps only when instructions require them.
+- Ask at most one follow-up question, only when essential.
+- Do not invent plant diagnoses or unsafe treatments.
 """
 
     # Groq first: faster text responses
     if GROQ_API_KEY:
         try:
             start = time.perf_counter()
-            reply = await run_in_threadpool(groq_text, prompt, 500, 0.3)
+            reply = await run_in_threadpool(groq_text, prompt, 220, 0.3)
             print(f"Plant Buddy Groq success: {GROQ_MODEL} | {time.perf_counter() - start:.2f}s")
             return {
                 "success": True,
