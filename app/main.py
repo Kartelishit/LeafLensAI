@@ -540,32 +540,50 @@ Respond naturally in plain text.
     return response.text.strip()
 
 
+
 @app.post("/chat")
 async def plant_buddy(payload: LeafLensChatRequest):
     if not payload.message.strip():
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
 
-    if gemini_client is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Gemini is not configured."
-        )
+    prompt = f"""You are Plant Buddy in LeafLensAI.
+Give friendly, accurate and cautious plant-care advice.
+Do not invent diagnoses or claim to have seen an image not provided.
 
-    try:
-        reply = await run_in_threadpool(
-            generate_plant_buddy_reply,
-            payload
-        )
+Plant report:
+{json.dumps(payload.report or {}, ensure_ascii=False)[:10000]}
 
-        return {
-            "success": True,
-            "reply": reply,
-            "assistant": "LeafLensAI Plant Buddy"
-        }
+Recent conversation:
+{json.dumps(payload.history[-8:], ensure_ascii=False)[:8000]}
 
-    except Exception as e:
-        print("Plant Buddy error:", type(e).__name__, str(e))
-        raise HTTPException(
-            status_code=502,
-            detail="Plant Buddy could not respond. Please try again."
-        )
+User: {payload.message}
+"""
+
+    if gemini_client is not None:
+        try:
+            reply = await run_in_threadpool(
+                generate_plant_buddy_reply, payload
+            )
+            return {
+                "success": True,
+                "reply": reply,
+                "assistant": "LeafLensAI Plant Buddy"
+            }
+        except Exception as e:
+            print("Plant Buddy primary provider failed:", type(e).__name__)
+
+    if GROQ_API_KEY:
+        try:
+            reply = await run_in_threadpool(groq_text, prompt, 900, 0.45)
+            return {
+                "success": True,
+                "reply": reply,
+                "assistant": "LeafLensAI Plant Buddy"
+            }
+        except Exception as e:
+            print("Plant Buddy fallback failed:", type(e).__name__)
+
+    raise HTTPException(
+        status_code=502,
+        detail="Plant Buddy is temporarily unavailable. Please try again."
+    )
