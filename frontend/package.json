@@ -11,6 +11,10 @@
     "dev:ui-only": "vite"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/cli": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/geolocation": "^9.0.0",
     "framer-motion": "^14.14.0",
     "lucide-react": "^1.82.0",
     "react": "^19.3.1",

@@ -1,3 +1,4 @@
+import { Geolocation } from '@capacitor/geolocation';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Bookmark,
@@ -42,8 +43,24 @@ function WeatherCard() {
     let dead = false;
     const load = (lat, lon, place) => fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,precipitation&daily=uv_index_max&timezone=auto`)
       .then(r => r.json()).then(d => { if (!dead) setW({ t: Math.round(d.current.temperature_2m), h: d.current.relative_humidity_2m, rain: d.current.precipitation, uv: Math.round(d.daily?.uv_index_max?.[0] ?? 0), place }); }).catch(() => { /* Weather advice is optional; the rest of the workspace still works. */ });
-    if (navigator.geolocation) navigator.geolocation.getCurrentPosition(p => load(p.coords.latitude, p.coords.longitude, 'Your location'), () => load(28.67, 77.22, 'Delhi'), { timeout: 4000 });
-    else load(28.67, 77.22, 'Delhi');
+    const locate = async () => {
+      try {
+        if (window.Capacitor?.isNativePlatform?.()) {
+          await Geolocation.requestPermissions();
+          const p = await Geolocation.getCurrentPosition({ timeout: 12000, enableHighAccuracy: false });
+          if (!dead) load(p.coords.latitude, p.coords.longitude, 'Your location');
+        } else if (navigator.geolocation) {
+          navigator.geolocation.getCurrentPosition(
+            p => { if (!dead) load(p.coords.latitude, p.coords.longitude, 'Your location'); },
+            () => { if (!dead) load(28.67, 77.22, 'Delhi'); },
+            { timeout: 10000, enableHighAccuracy: false }
+          );
+        } else load(28.67, 77.22, 'Delhi');
+      } catch {
+        if (!dead) load(28.67, 77.22, 'Delhi');
+      }
+    };
+    locate();
     return () => { dead = true; };
   }, []);
   if (!w) return null;
@@ -558,66 +575,183 @@ function ArticleModal({ article, onClose }) {
 }
 
 function PlantBuddy({ analysis }) {
-  const [messages, setMessages] = useState(loadChat);
-  useEffect(() => { try { localStorage.setItem('leaflens-chat-v1', JSON.stringify(messages.slice(-40))); } catch { /* Optional browser storage or API access may be unavailable. */ } }, [messages]);
-  const [input, setInput] = useState('');
+  const [messages, setMessages] = useState([{
+    role: "assistant",
+    content: "Welcome to your growing space. 🌱 I'm Plant Buddy. Tell me what's happening with your plant and let's work it out together."
+  }]);
+  const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [lang, setLang] = useState('en-IN');
-  const [speakOn, setSpeakOn] = useState(false);
-  const [listening, setListening] = useState(false);
-  const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
-  function speak(text) {
-    if (!('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text.replace(/[*#_`]/g, ''));
-    u.lang = lang; u.rate = 1;
-    window.speechSynthesis.speak(u);
-  }
-  function listen() {
-    if (!SR) { setError('Voice input is not supported in this browser. Try Chrome.'); return; }
-    const r = new SR(); r.lang = lang; r.interimResults = true;
-    r.onstart = () => setListening(true);
-    r.onresult = e => setInput(Array.from(e.results).map(x => x[0].transcript).join(' '));
-    r.onend = () => setListening(false);
-    r.onerror = () => setListening(false);
-    r.start();
-  }
-  useEffect(() => () => { try { window.speechSynthesis?.cancel(); } catch { /* Speech synthesis is optional. */ } }, []);
+  const [error, setError] = useState("");
   const endRef = useRef(null);
-  const suggestions = ['Why are my leaves turning yellow?', 'How can I tell if I am overwatering?', 'What should I check for pests?', 'How do I help a new plant settle in?'];
-  useEffect(() => endRef.current?.scrollIntoView({ behavior: 'smooth' }), [messages, busy]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, busy]);
 
   async function send(text = input) {
-    const value = text.trim();
-    if (!value || busy) return;
-    const next = [...messages, { role: 'user', content: value }];
-    setMessages(next); setInput(''); setBusy(true); setError('');
+    const question = text.trim();
+    if (!question || busy) return;
+
+    const next = [...messages, { role: "user", content: question }];
+    setMessages(next);
+    setInput("");
+    setBusy(true);
+    setError("");
+
     try {
-      const response = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const response = await fetch("https://leaflensai.onrender.com/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          message: lang === 'hi-IN' ? `${value}\n\n(Please reply in simple Hindi.)` : value,
+          message: question,
           history: next.slice(-10),
           report: analysis ? {
             verification_status: analysis.verification_status,
             classifier_prediction: analysis.classifier?.prediction || null,
             visual_check: analysis.gemini_analysis || null,
-            verified_report: analysis.combined_report || null,
-          } : null,
-        }),
+            verified_report: analysis.combined_report || null
+          } : null
+        })
       });
-      const data = await response.json();
-      const reply = response.ok && data.reply ? data.reply : 'I can still help with general plant-care basics. For a disease result, use Plant Check so your LeafLensAI model can analyse the leaf photo.';
-      setMessages(prev => [...prev, { role: 'assistant', content: reply }]);
-      if (speakOn) speak(reply);
-    } catch {
-      setMessages(prev => [...prev, { role: 'assistant', content: 'I can still help with general plant-care basics. For a disease result, use Plant Check so your LeafLensAI model can analyse the leaf photo.' }]);
-    } finally { setBusy(false); }
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || `Server error ${response.status}`);
+      if (!data.reply) throw new Error("The assistant returned an empty response.");
+
+      setMessages(prev => [...prev, { role: "assistant", content: data.reply }]);
+    } catch (e) {
+      setError(e.message || "Connection failed. Please try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
-  return <div className="page-view buddy-page"><WorkspaceTitle eyebrow="A FRIENDLY VOICE FOR YOUR GREEN CREW" title="Say hello to" accent="Plant Buddy." description="Curious question? Mysterious leaf? Tiny plant emergency? Let's talk it through, one question at a time."/><div className="buddy-layout"><section className="chat-panel"><header className="chat-header"><div className="buddy-avatar"><Sprout size={25}/></div><div><b>Plant Buddy</b><span><i/> HERE WHEN YOUR PLANTS NEED YOU</span></div><span className="chat-powered"><Sparkles size={15}/> YOUR PLANT COMPANION</span></header><div className="chat-context"><span><Leaf size={17}/></span><div><b>{analysis?.combined_report?.verified_disease || analysis?.classifier?.prediction?.class ? `Context: ${toTitle(analysis.combined_report?.verified_disease || analysis.classifier.prediction.class)}` : 'Your growing space'}</b><small>{analysis ? 'Plant Buddy can use your latest scan context. Mention the plant and what changed for more specific guidance.' : 'Tell Plant Buddy which plant you mean, what changed and when it started.'}</small></div></div><div className="chat-tools"><button onClick={() => setLang(l => l === 'en-IN' ? 'hi-IN' : 'en-IN')} title="Switch voice and reply language">🌐 {lang === 'en-IN' ? 'English' : 'हिन्दी'}</button><button className={speakOn ? 'on' : ''} onClick={() => { setSpeakOn(v => !v); window.speechSynthesis?.cancel(); }}>🔊 Read aloud {speakOn ? 'on' : 'off'}</button><button onClick={() => setMessages(WELCOME)}><RefreshCw size={13}/> New chat</button></div><div className="chat-thread" aria-live="polite">{messages.map((m,i)=><div className={`chat-row ${m.role}`} key={i}>{m.role==='assistant' && <span className="chat-avatar"><Sprout size={17}/></span>}<div className="chat-bubble">{m.content}</div></div>)}{busy && <div className="chat-row assistant"><span className="chat-avatar"><Sprout size={17}/></span><div className="chat-bubble typing"><i/><i/><i/></div></div>}<div ref={endRef}/></div>{error && <div className="chat-soft-note">{error}</div>}<form className="chat-compose" onSubmit={e => {e.preventDefault();send();}}><input value={input} onChange={e => setInput(e.target.value)} placeholder="Ask anything about your plants..."/><button type="button" className={`mic ${listening ? 'live' : ''}`} onClick={listen} aria-label="Speak your question">🎤</button><button disabled={!input.trim() || busy} aria-label="Send message"><Send size={19}/></button></form><p className="chat-disclaimer"><ShieldCheck size={14}/> Friendly educational guidance, not a confirmed plant diagnosis.</p></section><aside className="buddy-sidebar"><div className="suggestion-card"><span className="eyebrow">NOT SURE WHERE TO START?</span><h3>Try asking...</h3>{suggestions.map((s,i)=><button key={i} onClick={() => send(s)}>{s}<ArrowUpRight size={15}/></button>)}</div><div className="buddy-note"><span>✳</span><h3>Good care starts with noticing.</h3><p>Share what you see, when it started and what changed recently. The little details matter.</p></div><div className="buddy-note buddy-note-cream"><BookOpen size={23}/><h3>Want to learn as you go?</h3><p>Our care library has approachable guides for common plant questions.</p></div></aside></div></div>;
+  const suggestions = [
+    "Why are my leaves turning yellow?",
+    "Am I watering my plant too much?",
+    "How can I protect my plant from pests?",
+    "How much sunlight does my plant need?"
+  ];
+
+  const plantName = analysis?.combined_report?.verified_disease ||
+    analysis?.classifier?.prediction?.class;
+
+  return (
+    <div className="page-view buddy-page">
+      <style>{`
+        .buddy-page {max-width:1440px;margin:auto;padding-bottom:55px}
+        .buddy-layout {display:grid;grid-template-columns:minmax(0,1.8fr) minmax(270px,.85fr);gap:22px;align-items:stretch}
+        .chat-panel {display:flex;flex-direction:column;min-height:690px;border-radius:28px!important;overflow:hidden;background:rgba(255,255,252,.94)!important;border:1px solid rgba(255,255,255,.9);box-shadow:0 22px 65px rgba(36,65,43,.09)!important}
+        .chat-header {padding:23px 26px;display:flex;align-items:center;gap:14px;background:linear-gradient(120deg,#e8f0e3,#f4f4e9);border-bottom:1px solid #e8ecdf}
+        .buddy-avatar {width:48px;height:48px;border-radius:16px;background:#173f30;color:white;display:grid;place-items:center;box-shadow:0 7px 18px #173f3028}
+        .chat-header b {display:block;font-size:17px;color:#183d2e}
+        .chat-header span {display:block;font-size:10px;letter-spacing:1.2px;color:#7e8b78;margin-top:5px}
+        .chat-powered {margin-left:auto!important;padding:9px 13px;border-radius:30px;background:#fff;color:#41634b!important;display:flex!important;align-items:center;gap:7px}
+        .chat-context {margin:18px 20px 8px;padding:15px 17px;border-radius:17px;background:#f1f4e9;display:flex;gap:12px;align-items:center}
+        .chat-context>span {width:38px;height:38px;border-radius:12px;background:#e0ead8;display:grid;place-items:center;color:#315c3f}
+        .chat-context b {font-size:13px;color:#294634;display:block}
+        .chat-context small {display:block;color:#899283;font-size:11px;margin-top:4px;line-height:1.5}
+        .chat-thread {flex:1;min-height:300px;max-height:490px;overflow-y:auto;padding:22px 24px;display:flex;flex-direction:column;gap:18px;scrollbar-width:thin;scrollbar-color:#d5dfd0 transparent}
+        .chat-row {display:flex;align-items:flex-end;gap:10px;max-width:88%;animation:buddy-in .25s ease-out}
+        .chat-row.user {align-self:flex-end;justify-content:flex-end}
+        .chat-row.assistant {align-self:flex-start}
+        .chat-avatar {width:31px;height:31px;flex:none;border-radius:11px;background:#e8efe1;color:#315b3d;display:grid;place-items:center}
+        .chat-bubble {padding:14px 17px;border-radius:19px 19px 19px 5px;background:#f0f2e8;color:#344437;font-size:13px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 4px 14px #30452b08}
+        .chat-row.user .chat-bubble {background:linear-gradient(135deg,#214f3b,#153d2e);color:white;border-radius:19px 19px 5px 19px}
+        .typing {display:flex;gap:5px;align-items:center;padding:18px}
+        .typing i {width:6px;height:6px;border-radius:50%;background:#66866b;animation:buddy-dot 1s infinite}
+        .typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+        .chat-compose {margin:10px 20px 0;padding:8px 9px 8px 18px;border:1px solid #e1e7da;border-radius:18px;background:white;display:flex;align-items:center;gap:10px;box-shadow:0 7px 24px #24432b0c}
+        .chat-compose input {flex:1;min-width:0;border:0!important;outline:none!important;background:transparent!important;box-shadow:none!important;font-size:13px;color:#294334;padding:12px 0}
+        .chat-compose button {width:43px;height:43px;border:0;border-radius:14px;background:#1d4a36;color:white;display:grid;place-items:center;cursor:pointer;transition:.2s}
+        .chat-compose button:hover:not(:disabled){transform:translateY(-2px);background:#2b6549}
+        .chat-compose button:disabled {opacity:.35;cursor:not-allowed}
+        .chat-disclaimer {padding:0 22px 15px;color:#929b8d;font-size:10px}
+        .chat-soft-note {margin:10px 20px 0;padding:11px 14px;border-radius:12px;background:#fff0e9;color:#a44e32;font-size:12px;display:flex;align-items:center;gap:8px}
+        .chat-soft-note button {margin-left:auto;border:0;background:transparent;color:#88402b;text-decoration:underline;cursor:pointer}
+        .buddy-sidebar {display:flex;flex-direction:column;gap:17px}
+        .suggestion-card {padding:24px!important;border-radius:25px!important;background:#fffefa!important}
+        .suggestion-card .eyebrow {font-size:10px;letter-spacing:1.4px;color:#8a947f}
+        .suggestion-card h3 {font-size:25px!important;margin:10px 0 20px!important;color:#1d4432}
+        .suggestion-card button {width:100%;min-height:52px;padding:12px 14px!important;margin:0 0 9px;border:1px solid #e5e9dc!important;border-radius:14px!important;background:#f8f8ef!important;color:#435443!important;display:flex;align-items:center;justify-content:space-between;text-align:left;font-size:12px;transition:.2s}
+        .suggestion-card button:hover:not(:disabled) {transform:translateX(4px);border-color:#a9bda3!important;background:#edf3e8!important}
+        .buddy-note {padding:24px!important;border-radius:23px!important;background:linear-gradient(140deg,#f8e9df,#f6eee6)!important}
+        .buddy-note h3 {font-size:20px!important;color:#704d3d;margin:13px 0 8px!important}
+        .buddy-note p {font-size:12px!important;line-height:1.8;color:#8a7569!important}
+        .buddy-note-cream {background:linear-gradient(140deg,#edf0df,#f7f5e9)!important}
+        .buddy-note-cream h3 {color:#34543c}
+        @keyframes buddy-in {from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+        @keyframes buddy-dot {0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-5px);opacity:1}}
+        @media(max-width:850px){.buddy-layout{grid-template-columns:1fr}.chat-panel{min-height:620px}.buddy-sidebar{display:grid;grid-template-columns:1fr 1fr}.suggestion-card{grid-column:1/-1}}
+        @media(max-width:520px){.buddy-sidebar{display:flex}.chat-panel{min-height:610px;border-radius:20px!important}.chat-thread{padding:16px 12px}.chat-row{max-width:95%}.chat-header{padding:17px}.chat-powered{display:none!important}}
+      `}</style>
+
+      <WorkspaceTitle
+        eyebrow="A LITTLE HELP FOR YOUR GREEN SPACE"
+        title="Grow better with"
+        accent="Plant Buddy."
+        description="Thoughtful plant-care guidance, one conversation at a time."
+      />
+
+      <div className="buddy-layout">
+        <section className="chat-panel">
+          <header className="chat-header">
+            <div className="buddy-avatar"><Sprout size={25}/></div>
+            <div>
+              <b>Plant Buddy</b>
+              <span>YOUR PERSONAL PLANT COMPANION</span>
+            </div>
+            <div className="chat-powered"><Sparkles size={15}/> READY TO HELP</div>
+          </header>
+
+          <div className="chat-context">
+            <span><Leaf size={18}/></span>
+            <div>
+              <b>{plantName ? `Your latest scan · ${toTitle(plantName)}` : "Let's talk about your plants"}</b>
+              <small>{plantName ? "Your latest plant scan can help guide this conversation." : "Share the plant type, what you noticed and when it started."}</small>
+            </div>
+          </div>
+
+          <div className="chat-thread" aria-live="polite">
+            {messages.map((m,i) => (
+              <div className={`chat-row ${m.role}`} key={i}>
+                {m.role === "assistant" && <span className="chat-avatar"><Sprout size={17}/></span>}
+                <div className="chat-bubble">{m.content}</div>
+              </div>
+            ))}
+            {busy && <div className="chat-row assistant"><span className="chat-avatar"><Sprout size={17}/></span><div className="chat-bubble typing"><i/><i/><i/></div></div>}
+            <div ref={endRef}/>
+          </div>
+
+          {error && <div className="chat-soft-note"><AlertCircle size={15}/>{error}<button onClick={() => send(messages.at(-1)?.content || "")}>Retry</button></div>}
+
+          <form className="chat-compose" onSubmit={e => {e.preventDefault();send();}}>
+            <input value={input} onChange={e => setInput(e.target.value)} placeholder="Ask about your plant..." aria-label="Message Plant Buddy" disabled={busy}/>
+            <button type="submit" disabled={!input.trim() || busy} aria-label="Send message"><Send size={18}/></button>
+          </form>
+          <p className="chat-disclaimer"><ShieldCheck size={13}/> Practical plant-care guidance. Always check symptoms before treating.</p>
+        </section>
+
+        <aside className="buddy-sidebar">
+          <div className="suggestion-card">
+            <span className="eyebrow">A GOOD PLACE TO START</span>
+            <h3>What's on your mind?</h3>
+            {suggestions.map((item,i) => <button key={i} disabled={busy} onClick={() => send(item)}>{item}<ArrowUpRight size={15}/></button>)}
+          </div>
+          <div className="buddy-note">
+            <span>✳</span>
+            <h3>Little details matter.</h3>
+            <p>Tell me what changed, how often you water and where your plant lives. The clues help narrow things down.</p>
+          </div>
+          <div className="buddy-note buddy-note-cream">
+            <BookOpen size={23}/>
+            <h3>Grow your knowledge.</h3>
+            <p>Explore the Care Library for simple guides to watering, sunlight, pests and healthy growth.</p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
 }
 
 function MobileTabBar({ page, onNavigate }) {
