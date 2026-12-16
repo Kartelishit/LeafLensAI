@@ -1,3 +1,6 @@
+import time
+import urllib.error
+import urllib.request
 import io
 import os
 import json
@@ -28,6 +31,33 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
+
+def groq_text(prompt, max_tokens=500, temperature=0.3):
+    if not GROQ_API_KEY:
+        raise RuntimeError("Groq API key is missing")
+
+    payload = {
+        "model": GROQ_MODEL,
+        "messages": [{"role": "user", "content": prompt}],
+        "max_tokens": max_tokens,
+        "temperature": temperature
+    }
+
+    request = urllib.request.Request(
+        "https://api.groq.com/openai/v1/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {GROQ_API_KEY}",
+            "Content-Type": "application/json"
+        },
+        method="POST"
+    )
+
+    with urllib.request.urlopen(request, timeout=30) as response:
+        result = json.loads(response.read().decode("utf-8"))
+
+    return result["choices"][0]["message"]["content"].strip()
+
 
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
 IMAGE_SIZE = (224, 224)
@@ -567,7 +597,9 @@ Keep answers concise and practical. Ask only essential follow-up questions.
     # Groq first: faster text responses
     if GROQ_API_KEY:
         try:
+            start = time.perf_counter()
             reply = await run_in_threadpool(groq_text, prompt, 500, 0.3)
+            print(f"Plant Buddy Groq success: {GROQ_MODEL} | {time.perf_counter() - start:.2f}s")
             return {
                 "success": True,
                 "reply": reply,
