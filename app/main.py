@@ -541,40 +541,45 @@ Respond naturally in plain text.
 
 
 
+
 @app.post("/chat")
 async def plant_buddy(payload: LeafLensChatRequest):
     if not payload.message.strip():
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
 
     prompt = f"""You are Plant Buddy in LeafLensAI.
-Give friendly, accurate and cautious plant-care advice.
+Give friendly, accurate, concise plant-care advice.
 Do not invent diagnoses or claim to have seen an image not provided.
 
 Plant report:
-{json.dumps(payload.report or {}, ensure_ascii=False)[:10000]}
+{json.dumps(payload.report or {}, ensure_ascii=False)[:8000]}
 
 Recent conversation:
-{json.dumps(payload.history[-8:], ensure_ascii=False)[:8000]}
+{json.dumps(payload.history[-6:], ensure_ascii=False)[:5000]}
 
 User: {payload.message}
+
+Keep answers concise and practical. Ask only essential follow-up questions.
 """
 
-    if gemini_client is not None:
+    # Groq first: faster text responses
+    if GROQ_API_KEY:
         try:
-            reply = await run_in_threadpool(
-                generate_plant_buddy_reply, payload
-            )
+            reply = await run_in_threadpool(groq_text, prompt, 500, 0.3)
             return {
                 "success": True,
                 "reply": reply,
                 "assistant": "LeafLensAI Plant Buddy"
             }
         except Exception as e:
-            print("Plant Buddy primary provider failed:", type(e).__name__)
+            print("Plant Buddy primary failed:", type(e).__name__)
 
-    if GROQ_API_KEY:
+    # Gemini fallback
+    if gemini_client is not None:
         try:
-            reply = await run_in_threadpool(groq_text, prompt, 900, 0.45)
+            reply = await run_in_threadpool(
+                generate_plant_buddy_reply, payload
+            )
             return {
                 "success": True,
                 "reply": reply,
