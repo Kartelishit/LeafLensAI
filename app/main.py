@@ -25,6 +25,8 @@ MODEL_PATH = ROOT / "models/mobilenetv2_v3_finetune/best_model.keras"
 CLASS_MAP_PATH = ROOT / "models/mobilenetv2_v3/class_indices.json"
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
 
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
