@@ -346,6 +346,9 @@ def health():
         "classifier_loaded": model is not None,
         "classes": len(index_to_class),
         "gemini_configured": gemini_client is not None,
+        "groq_configured": bool(GROQ_API_KEY),
+        "groq_model": GROQ_MODEL,
+        
         "gemini_model": GEMINI_MODEL
     }
 
