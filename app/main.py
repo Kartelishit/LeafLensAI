@@ -1,3 +1,4 @@
+import asyncio
 import time
 import urllib.error
 import urllib.request
@@ -53,7 +54,7 @@ def groq_text(prompt, max_tokens=220, temperature=0.3):
         method="POST"
     )
 
-    with urllib.request.urlopen(request, timeout=30) as response:
+    with urllib.request.urlopen(request, timeout=12) as response:
         result = json.loads(response.read().decode("utf-8"))
 
     return result["choices"][0]["message"]["content"].strip()
@@ -610,7 +611,7 @@ RESPONSE STYLE:
     if GROQ_API_KEY:
         try:
             start = time.perf_counter()
-            reply = await run_in_threadpool(groq_text, prompt, 220, 0.3)
+            reply = await asyncio.wait_for(run_in_threadpool(groq_text, prompt, 160, 0.3), timeout=14)
             print(f"Plant Buddy Groq success: {GROQ_MODEL} | {time.perf_counter() - start:.2f}s")
             return {
                 "success": True,
@@ -618,7 +619,7 @@ RESPONSE STYLE:
                 "assistant": "LeafLensAI Plant Buddy"
             }
         except Exception as e:
-            print("Plant Buddy primary failed:", type(e).__name__)
+            print("Plant Buddy Groq FAILED:", type(e).__name__, str(e))
 
     # Gemini fallback
     if gemini_client is not None:
@@ -632,7 +633,7 @@ RESPONSE STYLE:
                 "assistant": "LeafLensAI Plant Buddy"
             }
         except Exception as e:
-            print("Plant Buddy fallback failed:", type(e).__name__)
+            print("Plant Buddy Gemini FAILED:", type(e).__name__, str(e))
 
     raise HTTPException(
         status_code=502,
