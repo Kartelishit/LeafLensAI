@@ -153,7 +153,7 @@ def generate_json(contents):
     if gemini_client is None:
         raise RuntimeError("Gemini API key is not configured.")
 
-    response = gemini_client.models.generate_content(
+    response = gemini_generate_with_fallback(
         model=GEMINI_MODEL,
         contents=contents,
         config=types.GenerateContentConfig(
@@ -179,6 +179,57 @@ def generate_json(contents):
 # --------------------------------------------------
 # GEMINI VISION: INDEPENDENT IMAGE ANALYSIS
 # --------------------------------------------------
+
+
+
+def gemini_generate_with_fallback(*args, **kwargs):
+    if gemini_client is None:
+        raise RuntimeError("Gemini is not configured")
+
+    original_model = kwargs.pop("model", GEMINI_MODEL)
+    candidates = [original_model]
+
+    try:
+        available = []
+        for item in gemini_client.models.list():
+            name = getattr(item, "name", "") or ""
+            actions = getattr(item, "supported_actions", []) or []
+            if name.startswith("models/"):
+                name = name[len("models/"):]
+            if name.startswith("gemini-") and "generateContent" in actions:
+                available.append(name)
+
+        available.sort(key=lambda x: (
+            "flash" not in x.lower(),
+            "pro" in x.lower(),
+            x
+        ))
+        candidates.extend(available)
+    except Exception as exc:
+        print("Gemini model discovery unavailable:", type(exc).__name__)
+
+    candidates.extend(["gemini-2.5-flash", "gemini-2.0-flash"])
+    tried = set()
+    errors = []
+
+    for model_name in candidates:
+        if not model_name or model_name in tried:
+            continue
+        tried.add(model_name)
+        try:
+            response = gemini_client.models.generate_content(
+                *args, model=model_name, **kwargs
+            )
+            if not getattr(response, "text", None) or not response.text.strip():
+                raise RuntimeError("Gemini returned an empty response")
+            print(f"Gemini success: {model_name}")
+            return response
+        except Exception as exc:
+            errors.append(f"{model_name}:{type(exc).__name__}")
+            print(f"Gemini model failed: {model_name} ({type(exc).__name__})")
+
+    raise RuntimeError("All available Gemini models failed: " + ", ".join(errors))
+
 
 def analyze_with_gemini(image_bytes, plant_name="", symptoms=""):
     image_part = types.Part.from_bytes(
@@ -568,7 +619,7 @@ GUIDELINES:
 Respond naturally in plain text.
 """
 
-    response = gemini_client.models.generate_content(
+    response = gemini_generate_with_fallback(
         model=GEMINI_MODEL,
         contents=prompt,
         config=types.GenerateContentConfig(
@@ -617,19 +668,6 @@ RESPONSE STYLE:
 - Do not invent plant diagnoses or unsafe treatments.
 """
 
-    # Groq first: faster text responses
-    if GROQ_API_KEY:
-        try:
-            start = time.perf_counter()
-            reply = await asyncio.wait_for(run_in_threadpool(groq_text, prompt, 160, 0.3), timeout=14)
-            print(f"Plant Buddy Groq success: {GROQ_MODEL} | {time.perf_counter() - start:.2f}s")
-            return {
-                "success": True,
-                "reply": reply,
-                "assistant": "LeafLensAI Plant Buddy"
-            }
-        except Exception as e:
-            print("Plant Buddy Groq FAILED:", type(e).__name__, str(e))
 
     # Gemini fallback
     if gemini_client is not None:
