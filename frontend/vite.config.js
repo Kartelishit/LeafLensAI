@@ -7,7 +7,7 @@ export default defineConfig({
     host: true,
     proxy: {
       '/api': {
-        target: 'https://leaflensai.onrender.com',
+        target: 'http://127.0.0.1:8000',
         changeOrigin: true,
         secure: true,
         rewrite: path => path.replace(/^\/api/, ''),
