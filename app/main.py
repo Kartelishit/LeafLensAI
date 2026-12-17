@@ -64,7 +64,11 @@ def openrouter_text(prompt, max_tokens=220, temperature=0.3):
               e.read().decode("utf-8", errors="replace"))
         raise
 
-    return result["choices"][0]["message"]["content"].strip()
+    message = result["choices"][0]["message"]
+    content = message.get("content")
+    if not isinstance(content, str) or not content.strip():
+        raise RuntimeError(f"OpenRouter returned no text: {result}")
+    return content.strip()
 
 
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
