@@ -8,6 +8,9 @@ import {
   Activity, Bug, ThermometerSun, RefreshCw, Home, ScanLine
 } from 'lucide-react';
 
+
+const API_BASE = import.meta.env.VITE_API_BASE || (import.meta.env.DEV ? '/api' : 'https://leaflensai.onrender.com');
+
 const POINTS = {
   WATERING: ['Push a finger 2–3 cm into the soil: dry means water, damp means wait.','Lift the pot: a light pot usually needs a drink.','Water thoroughly until it drains, then empty the saucer.'],
   LIGHT: ['Bright indirect light means a bright room, not direct sun on the leaves.','Your shadow should look soft-edged, not sharp.','Rotate the pot a quarter turn weekly for even growth.'],
@@ -477,7 +480,7 @@ function PlantCheck({ onAskBuddy, onAddToGarden, analysis, setAnalysis }) {
     body.append('plant_name', plantName);
     body.append('symptoms', symptoms);
     try {
-      const response = await fetch('/api/analyze', { method: 'POST', body });
+      const response = await fetch(`${API_BASE}/analyze`, { method: 'POST', body });
       const data = await response.json();
       if (!response.ok) throw new Error('We could not complete this plant check. Please try another clear photo.');
       if (!data?.classifier?.prediction?.class) throw new Error('The image could not be analysed. Please try another clear leaf photo.');
@@ -599,7 +602,7 @@ function PlantBuddy({ analysis }) {
     setError("");
 
     try {
-      const response = await fetch("https://leaflensai.onrender.com/chat", {
+      const response = await fetch(`${API_BASE}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

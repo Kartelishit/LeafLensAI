@@ -33,42 +33,64 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
+OPENROUTER_FALLBACK_MODELS = [
+    m.strip() for m in os.getenv("OPENROUTER_FALLBACK_MODELS", "openrouter/free").split(",") if m.strip()
+]
 
-def openrouter_text(prompt, max_tokens=220, temperature=0.3):
-    if not OPENROUTER_API_KEY or not OPENROUTER_MODEL:
-        raise RuntimeError("OpenRouter API key or model is missing")
-
-    payload = {
-        "model": OPENROUTER_MODEL,
-        "messages": [{"role": "user", "content": prompt}],
-        "max_tokens": max_tokens,
-        "temperature": temperature
-    }
-
-    request = urllib.request.Request(
-        "https://openrouter.ai/api/v1/chat/completions",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {OPENROUTER_API_KEY}",
-            "Content-Type": "application/json",
-            "X-Title": "LeafLensAI"
-        },
-        method="POST"
-    )
-
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            result = json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        print("OPENROUTER HTTP ERROR:", e.code,
-              e.read().decode("utf-8", errors="replace"))
-        raise
-
-    message = result["choices"][0]["message"]
+def _extract_openrouter_text(result):
+    choices = result.get("choices") or []
+    if not choices:
+        raise RuntimeError("OpenRouter returned no choices: " + str(result)[:300])
+    message = choices[0].get("message") or {}
     content = message.get("content")
-    if not isinstance(content, str) or not content.strip():
-        raise RuntimeError(f"OpenRouter returned no text: {result}")
-    return content.strip()
+    if isinstance(content, list):
+        content = "".join(x.get("text", "") for x in content if isinstance(x, dict))
+    if isinstance(content, str) and content.strip():
+        return content.strip()
+    raise RuntimeError("OpenRouter returned empty content (finish_reason=%s)" % choices[0].get("finish_reason"))
+
+
+def openrouter_text(prompt, max_tokens=700, temperature=0.3):
+    if not OPENROUTER_API_KEY:
+        raise RuntimeError("OPENROUTER_API_KEY is missing")
+    models = [m.strip() for m in (OPENROUTER_MODEL or "").split(",") if m.strip()]
+    models += [m for m in OPENROUTER_FALLBACK_MODELS if m not in models]
+    if not models:
+        raise RuntimeError("No OpenRouter model configured")
+    last_error = None
+    for model_name in models:
+        payload = {
+            "model": model_name,
+            "messages": [{"role": "user", "content": prompt}],
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+            "reasoning": {"exclude": True, "effort": "low"},
+        }
+        request = urllib.request.Request(
+            "https://openrouter.ai/api/v1/chat/completions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+                "Content-Type": "application/json",
+                "HTTP-Referer": "https://leaflensai.onrender.com",
+                "X-Title": "LeafLensAI",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=25) as response:
+                result = json.loads(response.read().decode("utf-8"))
+            text = _extract_openrouter_text(result)
+            print("OpenRouter success:", model_name)
+            return text
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8", errors="replace")[:400]
+            print("OpenRouter HTTP", e.code, "on", model_name, body)
+            last_error = RuntimeError("HTTP %s on %s" % (e.code, model_name))
+        except Exception as e:
+            print("OpenRouter failed on", model_name, type(e).__name__, e)
+            last_error = e
+    raise RuntimeError("All OpenRouter models failed: %s" % last_error)
 
 
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
@@ -169,7 +191,7 @@ def generate_json(contents):
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
             temperature=0.2,
-            max_output_tokens=1800,
+            max_output_tokens=4096,
             thinking_config=types.ThinkingConfig(
                 thinking_level=types.ThinkingLevel.MINIMAL
             )
@@ -183,7 +205,13 @@ def generate_json(contents):
     text = re.sub(r"^```(?:json)?\s*", "", text)
     text = re.sub(r"\s*```$", "", text)
 
-    return json.loads(text)
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        first, last = text.find("{"), text.rfind("}")
+        if first != -1 and last > first:
+            return json.loads(text[first:last + 1])
+        raise
 
 
 # --------------------------------------------------
@@ -215,7 +243,7 @@ def gemini_generate_with_fallback(*args, **kwargs):
             return response
         except Exception as exc:
             errors.append(f"{model_name}:{type(exc).__name__}")
-            print(f"Gemini model failed: {model_name} ({type(exc).__name__})")
+            print(f"Gemini model failed: {model_name} ({type(exc).__name__}): {str(exc)[:300]}")
 
     raise RuntimeError("Gemini models failed: " + ", ".join(errors))
 
@@ -381,7 +409,7 @@ Return ONLY valid JSON:
 # API ENDPOINTS
 # --------------------------------------------------
 
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])
 def home():
     return {
         "project": "LeafLensAI",
@@ -471,7 +499,7 @@ async def analyze(
                 plant_name,
                 symptoms
             ),
-            timeout=12
+            timeout=60
         )
     except Exception as e:
         # Keep provider diagnostics in server logs only. Never expose API errors in the app.
@@ -661,28 +689,25 @@ RESPONSE STYLE:
 """
 
 
+    reply, engine = None, None
     try:
-        reply = await run_in_threadpool(
-            openrouter_text,
-            prompt,
-            max_tokens=500,
-            temperature=0.3
-        )
-        if not reply:
-            raise RuntimeError("Groq returned an empty response")
-
-        print("Plant Buddy OpenRouter SUCCESS:", GROQ_MODEL)
-        return {
-            "success": True,
-            "reply": reply,
-            "assistant": "LeafLensAI Plant Buddy"
-        }
+        reply = await run_in_threadpool(openrouter_text, prompt, max_tokens=700, temperature=0.3)
+        engine = "openrouter:" + str(OPENROUTER_MODEL)
     except Exception as e:
         print("Plant Buddy OpenRouter FAILED:", type(e).__name__, str(e))
-        raise HTTPException(
-            status_code=502,
-            detail="Plant Buddy is temporarily unavailable. Please try again."
-        )
+
+    if not reply and gemini_client is not None:
+        try:
+            reply = await run_in_threadpool(generate_plant_buddy_reply, payload)
+            engine = "gemini:" + GEMINI_MODEL
+        except Exception as e:
+            print("Plant Buddy Gemini FAILED:", type(e).__name__, str(e))
+
+    if not reply:
+        raise HTTPException(status_code=502, detail="Plant Buddy is temporarily unavailable. Please try again.")
+
+    print("Plant Buddy SUCCESS:", engine)
+    return {"success": True, "reply": reply, "assistant": "LeafLensAI Plant Buddy"}
 
 
 @app.get("/test-gemini")
