@@ -30,33 +30,39 @@ MODEL_PATH = ROOT / "models/mobilenetv2_v3_finetune/best_model.keras"
 CLASS_MAP_PATH = ROOT / "models/mobilenetv2_v3/class_indices.json"
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
 
-def groq_text(prompt, max_tokens=220, temperature=0.3):
-    if not GROQ_API_KEY:
-        raise RuntimeError("Groq API key is missing")
+def openrouter_text(prompt, max_tokens=220, temperature=0.3):
+    if not OPENROUTER_API_KEY or not OPENROUTER_MODEL:
+        raise RuntimeError("OpenRouter API key or model is missing")
 
     payload = {
-        "model": GROQ_MODEL,
+        "model": OPENROUTER_MODEL,
         "messages": [{"role": "user", "content": prompt}],
         "max_tokens": max_tokens,
         "temperature": temperature
     }
 
     request = urllib.request.Request(
-        "https://api.groq.com/openai/v1/chat/completions",
+        "https://openrouter.ai/api/v1/chat/completions",
         data=json.dumps(payload).encode("utf-8"),
         headers={
-            "Authorization": f"Bearer {GROQ_API_KEY}",
-            "Content-Type": "application/json"
+            "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+            "Content-Type": "application/json",
+            "X-Title": "LeafLensAI"
         },
         method="POST"
     )
 
-    with urllib.request.urlopen(request, timeout=12) as response:
-        result = json.loads(response.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        print("OPENROUTER HTTP ERROR:", e.code,
+              e.read().decode("utf-8", errors="replace"))
+        raise
 
     return result["choices"][0]["message"]["content"].strip()
 
@@ -387,8 +393,8 @@ def health():
         "classifier_loaded": model is not None,
         "classes": len(index_to_class),
         "gemini_configured": gemini_client is not None,
-        "groq_configured": bool(GROQ_API_KEY),
-        "groq_model": GROQ_MODEL,
+        "openrouter_configured": bool(OPENROUTER_API_KEY),
+        "openrouter_model": OPENROUTER_MODEL,
         
         "gemini_model": GEMINI_MODEL
     }
@@ -653,7 +659,7 @@ RESPONSE STYLE:
 
     try:
         reply = await run_in_threadpool(
-            groq_text,
+            openrouter_text,
             prompt,
             max_tokens=500,
             temperature=0.3
@@ -661,14 +667,14 @@ RESPONSE STYLE:
         if not reply:
             raise RuntimeError("Groq returned an empty response")
 
-        print("Plant Buddy Groq SUCCESS:", GROQ_MODEL)
+        print("Plant Buddy OpenRouter SUCCESS:", GROQ_MODEL)
         return {
             "success": True,
             "reply": reply,
             "assistant": "LeafLensAI Plant Buddy"
         }
     except Exception as e:
-        print("Plant Buddy Groq FAILED:", type(e).__name__, str(e))
+        print("Plant Buddy OpenRouter FAILED:", type(e).__name__, str(e))
         raise HTTPException(
             status_code=502,
             detail="Plant Buddy is temporarily unavailable. Please try again."
