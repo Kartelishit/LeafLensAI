@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 
 
-const API_BASE = import.meta.env.VITE_API_BASE || (import.meta.env.DEV ? '/api' : 'https://leaflensai.onrender.com');
+const API_BASE = import.meta.env.VITE_API_BASE || 'https://leaflensai.onrender.com';
 
 const POINTS = {
   WATERING: ['Push a finger 2–3 cm into the soil: dry means water, damp means wait.','Lift the pot: a light pot usually needs a drink.','Water thoroughly until it drains, then empty the saucer.'],
@@ -514,45 +514,42 @@ function PlantReport({ result, onAskBuddy, onAddToGarden }) {
   const report = result.combined_report || {};
   const classifier = result.classifier || {};
   const prediction = classifier.prediction || {};
-  const modelOnly = !result.analysis_complete || !result.combined_report;
-  const classifierOnly = !result.gemini_analysis;
-  const status = report.verification_status || result.verification_status || (modelOnly ? 'classifier_only' : 'inconclusive');
-  const verified = status === 'verified';
-  const mismatch = status === 'disagreement';
+  const quickOnly = !result.analysis_complete || !result.combined_report;
+  const status = report.verification_status || (quickOnly ? 'classifier_only' : 'inconclusive');
+  const good = status === 'verified';
   const notPlant = status === 'not_a_plant';
-  const classifierLabel = prediction.class || 'Plant condition unavailable';
-  const issue = verified ? (report.verified_disease || report.likely_issue || classifierLabel) : classifierLabel;
-  const confidence = Number.isFinite(Number(prediction.confidence)) ? Number(prediction.confidence) : null;
-  const alternatives = Array.isArray(classifier.top_5) ? classifier.top_5.slice(1, 4) : [];
-  const actions = verified ? (report.recommended_actions || []) : [];
-  const visualCheck = result.gemini_analysis || {};
-  const visualSymptoms = Array.isArray(visualCheck.visible_symptoms) ? visualCheck.visible_symptoms : [];
-  const possibleConditions = Array.isArray(visualCheck.possible_conditions) ? visualCheck.possible_conditions : [];
-  const identifiedPlant = String(visualCheck.plant_identification || '').trim();
-  const canAddPlant = verified && identifiedPlant && !/unknown|not certain|not provided|unclear/i.test(identifiedPlant);
-  const heading = verified ? toTitle(issue) : notPlant ? 'This does not look like a plant leaf' : mismatch ? 'The two checks do not match' : modelOnly ? toTitle(classifierLabel) : 'We need a clearer view';
+  const healthy = report.health === 'healthy';
+  const plant = String(report.plant || result.gemini_analysis?.plant_identification || '').trim();
+  const conditions = Array.isArray(report.conditions) ? report.conditions.slice(0, 3) : [];
+  const actions = Array.isArray(report.recommended_actions) ? report.recommended_actions : [];
+  const quickLabel = toTitle(prediction.class || 'Plant condition unavailable');
+  const headline = quickOnly ? quickLabel : notPlant ? 'No plant found in this photo' : (report.likely_issue || 'We need a clearer look');
+  const canAddPlant = !quickOnly && !notPlant && plant && !/unknown|not certain|not provided|unclear/i.test(plant);
+  const summary = quickOnly
+    ? 'This is a quick estimate from our plant model. A detailed check is not available right now, so please try again in a moment.'
+    : (report.report_summary || '');
+  const levelLabel = quickOnly ? 'QUICK ESTIMATE' : notPlant ? 'NO PLANT FOUND' : good ? `${String(report.overall_confidence || 'moderate').toUpperCase()} CONFIDENCE` : 'BEST GUESS';
+  const likeClass = l => String(l || '').toLowerCase();
   return <section className="plant-report">
     <div className="report-heading">
-      <div><span className="eyebrow">YOUR PLANT CHECK-IN</span><h2>{verified ? <>Your leaf has <em>been checked.</em></> : <>Let's make sure <em>we get it right.</em></>}</h2><p>{verified ? 'The plant identity and visible symptoms were cross-checked before showing this disease result.' : 'We avoid giving a disease-specific answer when the image checks do not support the same conclusion.'}</p></div>
-      <span className={`report-complete ${verified ? '' : 'report-review'}`}>{verified ? <><CheckCircle2 size={17}/> CROSS-CHECKED</> : <><ShieldCheck size={17}/> NEEDS REVIEW</>}</span>
+      <div><span className="eyebrow">YOUR PLANT CHECK-IN</span><h2>{healthy ? <>Good news, <em>looking healthy.</em></> : notPlant ? <>Let's try <em>another photo.</em></> : <>Here's what <em>we found.</em></>}</h2>{plant && !notPlant && !quickOnly && <p>{plant}</p>}</div>
+      <span className={`report-complete ${good ? '' : 'report-review'}`}>{good ? <CheckCircle2 size={17}/> : <ShieldCheck size={17}/>} {levelLabel}</span>
     </div>
-    <div className={`report-hero-card model-result-card ${verified ? 'verified-result' : 'unverified-result'}`}>
-      <div className="report-hero-symbol">{verified ? <Leaf size={31}/> : <ShieldCheck size={31}/>}</div>
-      <div><span>{verified ? 'CROSS-CHECKED RESULT' : classifierOnly ? 'MODEL PREDICTION' : 'PHOTO REVIEW · SUMMARY PENDING'}</span><h3>{heading}</h3>
-      <p>{verified ? (report.verification_reason || 'The independent visual check supports the model prediction.') : modelOnly ? `Your trained classifier's top prediction is ${toTitle(classifierLabel)}${confidence === null ? '' : ` (${confidence.toFixed(2)}% model score)`}. Independent image verification was unavailable for this scan.` : (report.verification_reason || 'The image evidence was not sufficient to verify a specific disease.')}</p></div>
-      <div className="report-assurance"><ShieldCheck size={19}/><span>{verified ? 'Two checks<br/>consistent' : 'Safety<br/>check'}</span></div>
+    <div className={`report-hero-card model-result-card ${good ? 'verified-result' : 'unverified-result'}`}>
+      <div className="report-hero-symbol">{healthy ? <Leaf size={31}/> : good ? <Bug size={31}/> : <ShieldCheck size={31}/>}</div>
+      <div><span>{healthy ? 'PLANT HEALTH' : notPlant ? 'PHOTO CHECK' : 'MOST LIKELY ISSUE'}</span><h3>{toTitle(headline)}</h3>{summary && <p>{summary}</p>}</div>
     </div>
-    {!verified && !modelOnly && <div className="verification-warning">
-      <ShieldCheck size={20}/><div><b>No disease-specific treatment shown.</b><p>{notPlant ? 'The photo review could not identify a plant in this image. ' : mismatch ? `The trained model's first prediction was ${toTitle(classifierLabel)}, but the photo review did not find enough matching evidence. ` : 'The photo review could not confidently confirm the model prediction. '}Try a clear photo in natural light, showing the plant or affected leaf. Add the plant name if you know it.</p></div>
+    {!good && !quickOnly && (report.photo_tip || notPlant) && <div className="verification-warning"><ShieldCheck size={20}/><div><b>{notPlant ? 'Try a leaf or plant photo' : 'For a sharper answer'}</b><p>{notPlant ? 'Take a clear, well-lit photo of the plant or an affected leaf.' : report.photo_tip}</p></div></div>}
+    {conditions.length > 0 && !healthy && !notPlant && <div className="report-block"><div className="report-block-heading"><div><span className="eyebrow">WHAT IT COULD BE</span><h3>Top possibilities.</h3></div></div><div className="model-alternatives">{conditions.map((c,i)=><div key={i}><span><b>{c.name}</b>{c.why ? ` · ${c.why}` : ''}</span><b>{toTitle(c.likelihood || '')}</b><i><span style={{width: likeClass(c.likelihood)==='high' ? '85%' : likeClass(c.likelihood)==='moderate' ? '55%' : '28%'}}/></i></div>)}</div></div>}
+    {actions.length > 0 && <div className="care-plan-card"><div className="care-plan-intro"><span className="eyebrow eyebrow-light">{healthy ? 'KEEP IT THRIVING' : 'WHAT TO DO NEXT'}</span><h3>Care for your<br/><em>plant gently.</em></h3><p>Simple steps you can start today.</p></div><div className="care-action-list">{actions.map((item,i)=><div className="care-action" key={i}><span className="care-number">{String(item.step || i+1).padStart(2,'0')}</span><div><b>{item.title}</b><p>{item.details}</p>{item.priority && <small>{toTitle(item.priority)} PRIORITY</small>}</div></div>)}</div></div>}
+    {(report.prevention_tips?.length > 0 || report.monitoring_plan?.length > 0 || report.avoid_for_now?.length > 0 || report.when_to_seek_expert) && <div className="insight-grid insight-grid-followup">
+      {report.prevention_tips?.length > 0 && <div className="insight-card"><span className="eyebrow">PREVENTION</span><h3>Help reduce risk.</h3><ul>{report.prevention_tips.map((item,i)=><li key={i}>{item}</li>)}</ul></div>}
+      {report.monitoring_plan?.length > 0 && <div className="insight-card"><span className="eyebrow">WHAT TO WATCH</span><h3>Next few days.</h3><ul>{report.monitoring_plan.map((item,i)=><li key={i}>{item}</li>)}</ul></div>}
+      {report.avoid_for_now?.length > 0 && <div className="insight-card insight-card-soft"><span className="eyebrow">AVOID FOR NOW</span><h3>Give it a break.</h3><ul>{report.avoid_for_now.map((item,i)=><li key={i}>{item}</li>)}</ul></div>}
+      {report.when_to_seek_expert && <div className="insight-card insight-card-soft"><span className="eyebrow">WHEN TO GET HELP</span><h3>Bring in an expert.</h3><p>{report.when_to_seek_expert}</p></div>}
     </div>}
-    {result.gemini_analysis && <div className="visual-review-card"><div className="visual-review-heading"><span className="eyebrow">INDEPENDENT PHOTO REVIEW</span><b>{toTitle(visualCheck.plant_identification || 'Plant identity not certain')}</b></div>{visualCheck.visual_analysis_summary && <p>{visualCheck.visual_analysis_summary}</p>}{visualSymptoms.length > 0 && <div className="visual-tags">{visualSymptoms.map((item,i)=><span key={i}>{item}</span>)}</div>}{possibleConditions.length > 0 && <div className="visual-possibilities"><small>POSSIBLE EXPLANATIONS, NOT CONFIRMED</small>{possibleConditions.slice(0,3).map((item,i)=><span key={i}><b>{item.name}</b> · {item.likelihood}</span>)}</div>}</div>}
-    {verified && report.report_summary && <div className="report-block"><div className="report-block-heading"><div><span className="eyebrow">PLANT CARE NOTES</span><h3>Helpful context.</h3></div></div><p className="report-summary-copy">{report.report_summary}</p></div>}
-    {verified && (report.supporting_evidence?.length > 0 || report.uncertainties?.length > 0) && <div className="insight-grid"><div className="insight-card"><span className="eyebrow">WHAT SUPPORTS THIS RESULT</span><h3>Visible clues.</h3><ul>{(report.supporting_evidence || []).map((item,i)=><li key={i}>{item}</li>)}</ul></div>{report.uncertainties?.length > 0 && <div className="insight-card insight-card-soft"><span className="eyebrow">WHAT IS STILL UNCERTAIN</span><h3>Keep in mind.</h3><ul>{report.uncertainties.map((item,i)=><li key={i}>{item}</li>)}</ul></div>}</div>}
-    {verified && actions.length > 0 && <div className="care-plan-card"><div className="care-plan-intro"><span className="eyebrow eyebrow-light">NEXT STEPS</span><h3>Care for your<br/><em>plant gently.</em></h3><p>Use these as general suggestions and verify them against your plant and growing conditions.</p></div><div className="care-action-list">{actions.map((item,i)=><div className="care-action" key={i}><span className="care-number">{String(item.step || i+1).padStart(2,'0')}</span><div><b>{item.title}</b><p>{item.details}</p><small>{toTitle(item.priority || 'Suggested')} PRIORITY</small></div></div>)}</div></div>}
-    {verified && (report.prevention_tips?.length > 0 || report.monitoring_plan?.length > 0 || report.avoid_for_now?.length > 0) && <div className="insight-grid insight-grid-followup">{report.prevention_tips?.length > 0 && <div className="insight-card"><span className="eyebrow">PREVENTION</span><h3>Help reduce risk.</h3><ul>{report.prevention_tips.map((item,i)=><li key={i}>{item}</li>)}</ul></div>}{report.monitoring_plan?.length > 0 && <div className="insight-card"><span className="eyebrow">WHAT TO WATCH</span><h3>Next few days.</h3><ul>{report.monitoring_plan.map((item,i)=><li key={i}>{item}</li>)}</ul></div>}{report.avoid_for_now?.length > 0 && <div className="insight-card insight-card-soft"><span className="eyebrow">AVOID FOR NOW</span><h3>Give the plant a break.</h3><ul>{report.avoid_for_now.map((item,i)=><li key={i}>{item}</li>)}</ul></div>}{report.when_to_seek_expert && <div className="insight-card insight-card-soft"><span className="eyebrow">WHEN TO GET HELP</span><h3>Bring in an expert.</h3><p>{report.when_to_seek_expert}</p></div>}</div>}
-    {(verified || modelOnly) && alternatives.length > 0 && <div className="report-block"><div className="report-block-heading"><div><span className="eyebrow">OTHER MODEL PREDICTIONS</span><h3>Closest alternatives.</h3></div></div><div className="model-alternatives">{alternatives.map((item,i)=><div key={`${item.class}-${i}`}><span>{toTitle(item.class)}</span><b>{Number(item.confidence).toFixed(2)}%</b><i><span style={{width:`${Math.max(0,Math.min(100,Number(item.confidence)||0))}%`}}/></i></div>)}</div></div>}
-    <div className="report-actions"><button onClick={() => navigator.clipboard?.writeText(verified ? `${toTitle(issue)} (cross-checked)` : `Verification needed. Classifier first guess: ${toTitle(classifierLabel)}`)}>Copy result</button><button onClick={() => window.print()}>Print result</button>{verified && <button onClick={onAskBuddy}>Ask Plant Buddy <MessageCircle size={15}/></button>}{canAddPlant && <button onClick={() => onAddToGarden(identifiedPlant)}>Add {toTitle(identifiedPlant)} to My Plants <Plus size={15}/></button>}</div>
-    <p className="model-disclaimer"><ShieldCheck size={15}/> Image-based predictions can be wrong. Cross-checking reduces unsupported results but does not replace expert diagnosis.</p>
+    <div className="report-actions"><button onClick={() => navigator.clipboard?.writeText(`${toTitle(headline)}${plant ? ` (${plant})` : ''}${summary ? ` - ${summary}` : ''}`)}>Copy result</button><button onClick={() => window.print()}>Print result</button><button onClick={onAskBuddy}>Ask Plant Buddy <MessageCircle size={15}/></button>{canAddPlant && <button onClick={() => onAddToGarden(plant)}>Add {toTitle(plant)} to My Plants <Plus size={15}/></button>}</div>
+    <p className="model-disclaimer"><ShieldCheck size={15}/> AI-assisted guidance, not a confirmed diagnosis. For valuable or badly affected plants, check with a local plant expert.</p>
   </section>;
 }
 

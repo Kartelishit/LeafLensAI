@@ -141,7 +141,9 @@ def prepare_image(image_bytes):
 
         # Gemini receives a clean JPEG version of the original image.
         gemini_buffer = io.BytesIO()
-        image.save(gemini_buffer, format="JPEG", quality=90)
+        gemini_copy = image.copy()
+        gemini_copy.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
+        gemini_copy.save(gemini_buffer, format="JPEG", quality=85)
 
         # The classifier has MobileNetV2 preprocessing INSIDE its graph.
         # Therefore, supply raw RGB pixel values from 0 to 255 here.
@@ -191,7 +193,7 @@ def generate_json(contents):
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
             temperature=0.2,
-            max_output_tokens=4096,
+            max_output_tokens=2048,
             thinking_config=types.ThinkingConfig(
                 thinking_level=types.ThinkingLevel.MINIMAL
             )
@@ -249,160 +251,127 @@ def gemini_generate_with_fallback(*args, **kwargs):
 
 
 def analyze_with_gemini(image_bytes, plant_name="", symptoms=""):
-    image_part = types.Part.from_bytes(
-        data=image_bytes,
-        mime_type="image/jpeg"
-    )
+    """Single fast Gemini call that returns the complete, user-ready report."""
+    image_part = types.Part.from_bytes(data=image_bytes, mime_type="image/jpeg")
 
     prompt = f"""
-You are the independent botanical vision specialist for LeafLensAI.
+You are LeafLensAI, an expert plant pathologist and friendly gardening coach.
+Look carefully at the attached photo and give the person a clear, useful answer.
 
-Analyze the attached plant image independently.
-Do NOT assume the plant species or disease.
+User hints (may be empty, never trust them over the photo):
+Plant name: {plant_name or "not given"}
+Symptoms noticed: {symptoms or "not given"}
 
-Optional information supplied by the user:
-Plant name: {plant_name or "Not provided"}
-User-observed symptoms: {symptoms or "Not provided"}
+Rules:
+- Base everything on what is actually visible. Never invent symptoms.
+- If the photo is not a plant, set is_plant_image to false.
+- Identify the plant by common name (scientific name in brackets) only when you can support it.
+- Rank at most 3 likely conditions, most likely first. Never list more than 3.
+- Speak plainly to a home gardener. No technical jargon, no mention of AI models, classifiers or verification.
+- Never claim a lab-confirmed diagnosis. Be honest when unsure.
+- No pesticide brands or dosages. You may say a local garden centre can suggest a labelled treatment.
+- If the plant looks healthy, say so and give simple care tips.
+- If the photo is unclear, still give safe general advice and one specific photo tip.
+- Be concise: summary max 2 sentences, each step max 2 sentences.
 
-Examine:
-1. Whether the image actually shows a plant leaf.
-2. Identify the plant species or crop from visible evidence, only when supportable.
-3. Inspect the whole uploaded image and determine whether it actually shows a leaf/plant.
-4. Visible symptoms such as spots, curling, yellowing, lesions,
-   discoloration, holes, wilting or unusual growth.
-5. Whether the visible plant and symptoms are consistent with a likely disease.
-6. Alternative explanations, including environmental stress,
-   pests, nutritional issues, disease or image-quality limitations.
-
-Important:
-- Do not invent symptoms that are not visible.
-- Do not claim a specific pathogen is confirmed from appearance alone.
-- Clearly distinguish visible observations from possible explanations.
-- If the image is unclear or the plant cannot be identified, say so.
-- If the image is a person, animal, food, drawing, screenshot or unrelated object, set is_plant_image to false.
-- Use the uploaded pixels as evidence. Never infer a plant from the user's optional text alone.
-- Do not prescribe pesticides or chemical dosages.
-- Be honest about uncertainty.
-
-Return ONLY valid JSON using this structure:
-
+Return ONLY valid JSON, exactly this shape:
 {{
   "is_plant_image": true,
-  "is_leaf_image": true,
-  "plant_identification": "string",
-  "identification_confidence": "low, moderate, or high",
-  "image_quality": "string",
-  "visible_symptoms": ["string"],
-  "possible_conditions": [
-    {{
-      "name": "string",
-      "likelihood": "low, moderate, or high",
-      "visual_evidence": "string"
-    }}
+  "plant": "Pear tree (Pyrus)",
+  "plant_confidence": "low, moderate or high",
+  "health": "healthy, issue_detected or unclear",
+  "headline": "short plain title, e.g. Pear trellis rust",
+  "summary": "1-2 friendly sentences on what you see and what it means",
+  "confidence": "low, moderate or high",
+  "conditions": [
+    {{"name": "string", "likelihood": "high, moderate or low", "why": "one short sentence of visible evidence"}}
   ],
-  "alternative_explanations": ["string"],
-  "missing_information": ["string"],
-  "visual_analysis_summary": "string"
+  "what_to_do": [
+    {{"title": "short action", "details": "1-2 sentences", "priority": "high, medium or low"}}
+  ],
+  "avoid": ["max 2 short items"],
+  "prevention": ["max 3 short items"],
+  "watch_for": ["max 2 short items"],
+  "see_expert": "one sentence, or empty string if not needed",
+  "photo_tip": "one sentence if the photo limits accuracy, else empty string"
 }}
+Limits: conditions max 3, what_to_do max 4.
 """
-
     return generate_json([prompt, image_part])
 
 
-# --------------------------------------------------
-# INTELLIGENCE SYNTHESIZER: COMPARE BOTH AIs
-# --------------------------------------------------
+def build_report(g, classifier_result):
+    """Turn Gemini's answer into the report structure used by the app."""
+    g = g if isinstance(g, dict) else {}
+    conditions = [c for c in (g.get("conditions") or []) if isinstance(c, dict)][:3]
+    steps = [x for x in (g.get("what_to_do") or []) if isinstance(x, dict)][:4]
+    confidence = str(g.get("confidence") or "low").lower()
+    health = str(g.get("health") or "unclear").lower()
+    is_plant = g.get("is_plant_image") is not False
 
-def synthesize_report(classifier_result, gemini_result, plant_name="", symptoms=""):
-    prompt = f"""
-You are LeafLensAI's plant-health intelligence synthesizer.
+    if not is_plant:
+        status = "not_a_plant"
+    elif confidence == "low" or health == "unclear":
+        status = "inconclusive"
+    else:
+        status = "verified"
 
-You have two separate assessments:
-1. LeafLensAI: our independently trained plant-image classifier.
-2. Independent Gemini Vision: its visual assessment of the original image.
+    # The classifier only breaks ties when Gemini is unsure.
+    top = (classifier_result or {}).get("prediction") or {}
+    if status == "inconclusive" and is_plant and top.get("confidence", 0) >= 90:
+        label = str(top.get("class", "")).replace("_", " ")
+        if label and not any(label.lower() in str(c.get("name", "")).lower() for c in conditions):
+            conditions = (conditions + [{
+                "name": label, "likelihood": "low",
+                "why": "A possible match, but the photo is not clear enough to be sure."
+            }])[:3]
 
-USER CONTEXT:
-Plant name: {plant_name or "Not supplied"}
-User-observed symptoms: {symptoms or "Not supplied"}
+    if health == "healthy":
+        issue = "Looks healthy"
+    else:
+        issue = g.get("headline") or (conditions[0].get("name") if conditions else "")
 
-LEAFLENS CLASSIFIER:
-{json.dumps(classifier_result, ensure_ascii=False)}
+    report = {
+        "verification_status": status,
+        "agreement_status": "agree" if status == "verified" else "inconclusive",
+        "verified_disease": issue if status == "verified" else "",
+        "likely_issue": issue,
+        "verification_reason": g.get("summary", ""),
+        "report_summary": g.get("summary", ""),
+        "overall_confidence": confidence,
+        "health": health,
+        "plant": g.get("plant", ""),
+        "conditions": conditions,
+        "supporting_evidence": [c.get("why") for c in conditions if c.get("why")],
+        "uncertainties": [g["photo_tip"]] if g.get("photo_tip") else [],
+        "recommended_actions": [
+            {"step": i + 1, "title": x.get("title", ""), "details": x.get("details", ""),
+             "priority": x.get("priority", "medium")}
+            for i, x in enumerate(steps)
+        ],
+        "avoid_for_now": (g.get("avoid") or [])[:2],
+        "prevention_tips": (g.get("prevention") or [])[:3],
+        "monitoring_plan": (g.get("watch_for") or [])[:2],
+        "when_to_seek_expert": g.get("see_expert", ""),
+        "photo_tip": g.get("photo_tip", ""),
+        "medical_or_agricultural_disclaimer": "AI-assisted guidance, not a confirmed diagnosis.",
+    }
+    if status == "not_a_plant":
+        report.update({"likely_issue": "No plant found in this photo", "recommended_actions": [],
+                       "prevention_tips": [], "monitoring_plan": [], "avoid_for_now": []})
 
-INDEPENDENT GEMINI IMAGE ANALYSIS:
-{json.dumps(gemini_result, ensure_ascii=False)}
-
-YOUR TASK:
-Act as a strict independent verifier. The uploaded image and Gemini visual assessment
-must be compared against the classifier result. Do not blindly trust either model.
-
-Before producing a disease label, explicitly check:
-1. Does Gemini identify the same plant/crop family as the classifier class implies?
-2. Are the visible symptoms in the photo consistent with the classifier's predicted disease?
-3. Is the image actually a plant leaf, and is its quality sufficient?
-4. Does Gemini's independent possible-condition list support the classifier label?
-
-Set verification_status to:
-- "verified" when the plant identity and image are sufficiently clear and the evidence is consistent.
-- For a classifier label indicating a healthy plant, verification may be "verified" when the plant identity matches and no disease symptoms are visible; do not require disease symptoms for a healthy result.
-- "disagreement" when plant identity or disease evidence conflicts.
-- "inconclusive" when the photo is unclear, plant identity is uncertain, or evidence is insufficient.
-- "not_a_plant" when the uploaded image is not a plant/leaf.
-
-Never repeat a classifier disease label as a confirmed result when verification_status is disagreement,
-inconclusive, or not_a_plant. In those cases set verified_disease to an empty string and clearly
-explain that another clear photo or crop confirmation is needed.
-
-Create useful, conservative guidance only when the evidence supports it. When uncertain,
-recommend photo retake and observation, not disease-specific treatment.
-
-SAFETY:
-- Never claim a disease or pathogen is laboratory-confirmed.
-- Do not equate model confidence with real-world diagnostic accuracy.
-- Do not average the two models' confidence percentages.
-- Do not recommend a pesticide, chemical mixture or dosage
-  based only on an image.
-- Prefer low-risk actions: isolate a potentially affected plant,
-  inspect leaf undersides, avoid overhead watering, use clean tools,
-  and monitor changes where appropriate.
-- Do not tell users to remove large amounts of foliage without reason.
-- Recommend a local agricultural expert when uncertainty is high,
-  symptoms are severe, or the plant is valuable.
-- If is_plant_image is false, set verification_status to not_a_plant and do not create a disease report. A whole-plant photo can still be a valid plant image even when an individual leaf is not isolated.
-- If verification_status is disagreement or inconclusive, do not provide disease-specific treatment.
-- Never invent a plant identity from the classifier label alone.
-
-Return ONLY valid JSON:
-
-{{
-  "agreement_status": "agree, partial_agreement, disagree, or inconclusive",
-  "verification_status": "verified, disagreement, inconclusive, or not_a_plant",
-  "classifier_plant_match": true,
-  "classifier_disease_match": true,
-  "verified_disease": "string or empty string",
-  "verification_reason": "short explanation grounded in visible evidence",
-  "overall_confidence": "low, moderate, or high",
-  "likely_issue": "string",
-  "report_summary": "string",
-  "supporting_evidence": ["string"],
-  "uncertainties": ["string"],
-  "recommended_actions": [
-    {{
-      "step": 1,
-      "title": "string",
-      "details": "string",
-      "priority": "high, medium, or low"
-    }}
-  ],
-  "avoid_for_now": ["string"],
-  "prevention_tips": ["string"],
-  "monitoring_plan": ["string"],
-  "when_to_seek_expert": "string",
-  "questions_for_user": ["string"],
-  "medical_or_agricultural_disclaimer": "AI-assisted guidance, not a confirmed diagnosis."
-}}
-"""
-
-    return generate_json(prompt)
+    vision = {
+        "is_plant_image": is_plant,
+        "plant_identification": g.get("plant", ""),
+        "identification_confidence": g.get("plant_confidence", ""),
+        "visible_symptoms": [c.get("why") for c in conditions if c.get("why")],
+        "possible_conditions": [
+            {"name": c.get("name"), "likelihood": c.get("likelihood"), "visual_evidence": c.get("why")}
+            for c in conditions
+        ],
+        "visual_analysis_summary": g.get("summary", ""),
+    }
+    return report, vision
 
 
 # --------------------------------------------------
@@ -465,7 +434,6 @@ async def analyze(
         raise HTTPException(status_code=400, detail="Upload an image.")
 
     contents = await file.read(MAX_IMAGE_BYTES + 1)
-
     if len(contents) > MAX_IMAGE_BYTES:
         raise HTTPException(status_code=413, detail="Image must be under 12 MB.")
 
@@ -474,14 +442,25 @@ async def analyze(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-    # Run our model first. Gemini receives the original image and
-    # user context only, not the classifier output.
-    classifier_result = await run_in_threadpool(
-        run_classifier,
-        image_array
+    async def vision():
+        if gemini_client is None:
+            return None
+        try:
+            return await asyncio.wait_for(
+                run_in_threadpool(analyze_with_gemini, gemini_image, plant_name, symptoms),
+                timeout=45
+            )
+        except Exception as e:
+            print("Gemini analysis unavailable:", type(e).__name__, str(e)[:300])
+            return None
+
+    # Classifier and Gemini run at the same time for speed.
+    classifier_result, gemini_result = await asyncio.gather(
+        run_in_threadpool(run_classifier, image_array),
+        vision()
     )
 
-    if gemini_client is None:
+    if not gemini_result:
         return {
             "success": True,
             "analysis_complete": False,
@@ -491,88 +470,15 @@ async def analyze(
             "combined_report": None
         }
 
-    try:
-        gemini_result = await asyncio.wait_for(
-            run_in_threadpool(
-                analyze_with_gemini,
-                gemini_image,
-                plant_name,
-                symptoms
-            ),
-            timeout=60
-        )
-    except Exception as e:
-        # Keep provider diagnostics in server logs only. Never expose API errors in the app.
-        print("Independent image verification unavailable:", type(e).__name__, str(e))
-        return {
-            "success": True,
-            "analysis_complete": False,
-            "verification_status": "classifier_only",
-            "classifier": classifier_result,
-            "gemini_analysis": None,
-            "combined_report": None
-        }
-
-    try:
-        combined_report = await run_in_threadpool(
-            synthesize_report,
-            classifier_result,
-            gemini_result,
-            plant_name,
-            symptoms
-        )
-        combined_report = combined_report if isinstance(combined_report, dict) else {}
-
-        # Enforce the safety gate in Python as well as in the prompt.
-        is_plant = gemini_result.get("is_plant_image")
-        if is_plant is False:
-            combined_report.update({
-                "verification_status": "not_a_plant",
-                "agreement_status": "disagree",
-                "verified_disease": "",
-                "likely_issue": "No plant leaf could be confirmed in this photo",
-                "verification_reason": "The independent photo review did not confirm a plant leaf in the uploaded image.",
-                "recommended_actions": [],
-                "prevention_tips": [],
-                "monitoring_plan": []
-            })
-        elif (combined_report.get("classifier_plant_match") is False
-              or combined_report.get("classifier_disease_match") is False):
-            combined_report.update({
-                "verification_status": "disagreement",
-                "agreement_status": "disagree",
-                "verified_disease": "",
-                "recommended_actions": [],
-                "prevention_tips": [],
-                "monitoring_plan": []
-            })
-        elif combined_report.get("verification_status") != "verified":
-            combined_report["verified_disease"] = ""
-            combined_report["recommended_actions"] = []
-            combined_report["prevention_tips"] = []
-            combined_report["monitoring_plan"] = []
-    except Exception as e:
-        print("Synthesis error:", type(e).__name__, str(e))
-        return {
-            "success": True,
-            "analysis_complete": False,
-            "verification_status": "verification_only",
-            "classifier": classifier_result,
-            "gemini_analysis": gemini_result,
-            "combined_report": None
-        }
-
+    report, vision_summary = build_report(gemini_result, classifier_result)
     return {
         "success": True,
         "analysis_complete": True,
-        "verification_status": combined_report.get("verification_status", "inconclusive"),
+        "verification_status": report["verification_status"],
         "classifier": classifier_result,
-        "gemini_analysis": gemini_result,
-        "combined_report": combined_report,
-        "engines": {
-            "classifier": "LeafLensAI trained plant classifier",
-            "vision_ai": GEMINI_MODEL
-        }
+        "gemini_analysis": vision_summary,
+        "combined_report": report,
+        "engines": {"vision_ai": GEMINI_MODEL}
     }
 
 
