@@ -651,21 +651,25 @@ RESPONSE STYLE:
 """
 
 
-    # Gemini fallback
-    if gemini_client is not None:
-        try:
-            reply = await run_in_threadpool(
-                generate_plant_buddy_reply, payload
-            )
-            return {
-                "success": True,
-                "reply": reply,
-                "assistant": "LeafLensAI Plant Buddy"
-            }
-        except Exception as e:
-            print("Plant Buddy Gemini FAILED:", type(e).__name__, str(e))
+    try:
+        reply = await run_in_threadpool(
+            groq_text,
+            prompt,
+            max_tokens=500,
+            temperature=0.3
+        )
+        if not reply:
+            raise RuntimeError("Groq returned an empty response")
 
-    raise HTTPException(
-        status_code=502,
-        detail="Plant Buddy is temporarily unavailable. Please try again."
-    )
+        print("Plant Buddy Groq SUCCESS:", GROQ_MODEL)
+        return {
+            "success": True,
+            "reply": reply,
+            "assistant": "LeafLensAI Plant Buddy"
+        }
+    except Exception as e:
+        print("Plant Buddy Groq FAILED:", type(e).__name__, str(e))
+        raise HTTPException(
+            status_code=502,
+            detail="Plant Buddy is temporarily unavailable. Please try again."
+        )
