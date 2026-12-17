@@ -475,11 +475,14 @@ async def analyze(
         }
 
     try:
-        gemini_result = await run_in_threadpool(
-            analyze_with_gemini,
-            gemini_image,
-            plant_name,
-            symptoms
+        gemini_result = await asyncio.wait_for(
+            run_in_threadpool(
+                analyze_with_gemini,
+                gemini_image,
+                plant_name,
+                symptoms
+            ),
+            timeout=20
         )
     except Exception as e:
         # Keep provider diagnostics in server logs only. Never expose API errors in the app.
