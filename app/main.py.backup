@@ -1,3 +1,8 @@
+from fastapi.middleware.cors import CORSMiddleware
+import asyncio
+import time
+import urllib.error
+import urllib.request
 import io
 import os
 import json
@@ -25,16 +30,54 @@ MODEL_PATH = ROOT / "models/mobilenetv2_v3_finetune/best_model.keras"
 CLASS_MAP_PATH = ROOT / "models/mobilenetv2_v3/class_indices.json"
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
+
+def groq_text(prompt, max_tokens=220, temperature=0.3):
+    if not GROQ_API_KEY:
+        raise RuntimeError("Groq API key is missing")
+
+    payload = {
+        "model": GROQ_MODEL,
+        "messages": [{"role": "user", "content": prompt}],
+        "max_tokens": max_tokens,
+        "temperature": temperature
+    }
+
+    request = urllib.request.Request(
+        "https://api.groq.com/openai/v1/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {GROQ_API_KEY}",
+            "Content-Type": "application/json"
+        },
+        method="POST"
+    )
+
+    with urllib.request.urlopen(request, timeout=12) as response:
+        result = json.loads(response.read().decode("utf-8"))
+
+    return result["choices"][0]["message"]["content"].strip()
+
 
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
 IMAGE_SIZE = (224, 224)
 
 app = FastAPI(
     title="LeafLensAI",
-    description="Plant disease classification and plant-care assistant",
+    description="Dual-AI plant health analysis and care assistant",
     version="2.0.0"
 )
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 
 print("Loading LeafLensAI classifier...")
 model = tf.keras.models.load_model(MODEL_PATH)
@@ -155,11 +198,12 @@ User-observed symptoms: {symptoms or "Not provided"}
 
 Examine:
 1. Whether the image actually shows a plant leaf.
-2. Possible plant identification, only when visually supportable.
-3. Visible symptoms such as spots, curling, yellowing, lesions,
+2. Identify the plant species or crop from visible evidence, only when supportable.
+3. Inspect the whole uploaded image and determine whether it actually shows a leaf/plant.
+4. Visible symptoms such as spots, curling, yellowing, lesions,
    discoloration, holes, wilting or unusual growth.
-4. Possible explanations for those visible symptoms.
-5. Alternative explanations, including environmental stress,
+5. Whether the visible plant and symptoms are consistent with a likely disease.
+6. Alternative explanations, including environmental stress,
    pests, nutritional issues, disease or image-quality limitations.
 
 Important:
@@ -167,6 +211,8 @@ Important:
 - Do not claim a specific pathogen is confirmed from appearance alone.
 - Clearly distinguish visible observations from possible explanations.
 - If the image is unclear or the plant cannot be identified, say so.
+- If the image is a person, animal, food, drawing, screenshot or unrelated object, set is_plant_image to false.
+- Use the uploaded pixels as evidence. Never infer a plant from the user's optional text alone.
 - Do not prescribe pesticides or chemical dosages.
 - Be honest about uncertainty.
 
@@ -174,6 +220,7 @@ Return ONLY valid JSON using this structure:
 
 {{
   "is_plant_image": true,
+  "is_leaf_image": true,
   "plant_identification": "string",
   "identification_confidence": "low, moderate, or high",
   "image_quality": "string",
@@ -203,7 +250,7 @@ def synthesize_report(classifier_result, gemini_result, plant_name="", symptoms=
 You are LeafLensAI's plant-health intelligence synthesizer.
 
 You have two separate assessments:
-1. LeafLens Vision: our trained 204-class MobileNetV2 classifier.
+1. LeafLensAI: our independently trained plant-image classifier.
 2. Independent Gemini Vision: its visual assessment of the original image.
 
 USER CONTEXT:
@@ -217,17 +264,28 @@ INDEPENDENT GEMINI IMAGE ANALYSIS:
 {json.dumps(gemini_result, ensure_ascii=False)}
 
 YOUR TASK:
-Compare the evidence. Do not blindly trust either model.
+Act as a strict independent verifier. The uploaded image and Gemini visual assessment
+must be compared against the classifier result. Do not blindly trust either model.
 
-Determine:
-- Whether the two assessments agree, partially agree, disagree,
-  or cannot reach a useful conclusion.
-- Whether the classifier's predicted category is a plant identity,
-  a healthy category, or a possible disease label.
-- Which visible symptoms actually support the possible explanation.
-- What information is still needed before recommending treatment.
+Before producing a disease label, explicitly check:
+1. Does Gemini identify the same plant/crop family as the classifier class implies?
+2. Are the visible symptoms in the photo consistent with the classifier's predicted disease?
+3. Is the image actually a plant leaf, and is its quality sufficient?
+4. Does Gemini's independent possible-condition list support the classifier label?
 
-Create useful guidance for a home gardener.
+Set verification_status to:
+- "verified" when the plant identity and image are sufficiently clear and the evidence is consistent.
+- For a classifier label indicating a healthy plant, verification may be "verified" when the plant identity matches and no disease symptoms are visible; do not require disease symptoms for a healthy result.
+- "disagreement" when plant identity or disease evidence conflicts.
+- "inconclusive" when the photo is unclear, plant identity is uncertain, or evidence is insufficient.
+- "not_a_plant" when the uploaded image is not a plant/leaf.
+
+Never repeat a classifier disease label as a confirmed result when verification_status is disagreement,
+inconclusive, or not_a_plant. In those cases set verified_disease to an empty string and clearly
+explain that another clear photo or crop confirmation is needed.
+
+Create useful, conservative guidance only when the evidence supports it. When uncertain,
+recommend photo retake and observation, not disease-specific treatment.
 
 SAFETY:
 - Never claim a disease or pathogen is laboratory-confirmed.
@@ -241,12 +299,19 @@ SAFETY:
 - Do not tell users to remove large amounts of foliage without reason.
 - Recommend a local agricultural expert when uncertainty is high,
   symptoms are severe, or the plant is valuable.
-- If the image is not a plant, say so and do not create a disease report.
+- If is_plant_image is false, set verification_status to not_a_plant and do not create a disease report. A whole-plant photo can still be a valid plant image even when an individual leaf is not isolated.
+- If verification_status is disagreement or inconclusive, do not provide disease-specific treatment.
+- Never invent a plant identity from the classifier label alone.
 
 Return ONLY valid JSON:
 
 {{
   "agreement_status": "agree, partial_agreement, disagree, or inconclusive",
+  "verification_status": "verified, disagreement, inconclusive, or not_a_plant",
+  "classifier_plant_match": true,
+  "classifier_disease_match": true,
+  "verified_disease": "string or empty string",
+  "verification_reason": "short explanation grounded in visible evidence",
   "overall_confidence": "low, moderate, or high",
   "likely_issue": "string",
   "report_summary": "string",
@@ -269,10 +334,7 @@ Return ONLY valid JSON:
 }}
 """
 
-    result = generate_json(prompt)
-    # The trained classifier is the only source of the disease label.
-    result["likely_issue"] = classifier_result["prediction"]["class"]
-    return result
+    return generate_json(prompt)
 
 
 # --------------------------------------------------
@@ -295,6 +357,9 @@ def health():
         "classifier_loaded": model is not None,
         "classes": len(index_to_class),
         "gemini_configured": gemini_client is not None,
+        "groq_configured": bool(GROQ_API_KEY),
+        "groq_model": GROQ_MODEL,
+        
         "gemini_model": GEMINI_MODEL
     }
 
@@ -352,10 +417,10 @@ async def analyze(
         return {
             "success": True,
             "analysis_complete": False,
+            "verification_status": "classifier_only",
             "classifier": classifier_result,
             "gemini_analysis": None,
-            "combined_report": None,
-            "result_source": "leaflens_classifier"
+            "combined_report": None
         }
 
     try:
@@ -366,14 +431,15 @@ async def analyze(
             symptoms
         )
     except Exception as e:
-        print("Gemini vision error:", type(e).__name__, str(e))
+        # Keep provider diagnostics in server logs only. Never expose API errors in the app.
+        print("Independent image verification unavailable:", type(e).__name__, str(e))
         return {
             "success": True,
             "analysis_complete": False,
+            "verification_status": "classifier_only",
             "classifier": classifier_result,
             "gemini_analysis": None,
-            "combined_report": None,
-            "result_source": "leaflens_classifier"
+            "combined_report": None
         }
 
     try:
@@ -384,24 +450,58 @@ async def analyze(
             plant_name,
             symptoms
         )
+        combined_report = combined_report if isinstance(combined_report, dict) else {}
+
+        # Enforce the safety gate in Python as well as in the prompt.
+        is_plant = gemini_result.get("is_plant_image")
+        if is_plant is False:
+            combined_report.update({
+                "verification_status": "not_a_plant",
+                "agreement_status": "disagree",
+                "verified_disease": "",
+                "likely_issue": "No plant leaf could be confirmed in this photo",
+                "verification_reason": "The independent photo review did not confirm a plant leaf in the uploaded image.",
+                "recommended_actions": [],
+                "prevention_tips": [],
+                "monitoring_plan": []
+            })
+        elif (combined_report.get("classifier_plant_match") is False
+              or combined_report.get("classifier_disease_match") is False):
+            combined_report.update({
+                "verification_status": "disagreement",
+                "agreement_status": "disagree",
+                "verified_disease": "",
+                "recommended_actions": [],
+                "prevention_tips": [],
+                "monitoring_plan": []
+            })
+        elif combined_report.get("verification_status") != "verified":
+            combined_report["verified_disease"] = ""
+            combined_report["recommended_actions"] = []
+            combined_report["prevention_tips"] = []
+            combined_report["monitoring_plan"] = []
     except Exception as e:
         print("Synthesis error:", type(e).__name__, str(e))
         return {
             "success": True,
             "analysis_complete": False,
+            "verification_status": "verification_only",
             "classifier": classifier_result,
-            "gemini_analysis": None,
-            "combined_report": None,
-            "result_source": "leaflens_classifier"
+            "gemini_analysis": gemini_result,
+            "combined_report": None
         }
 
     return {
         "success": True,
         "analysis_complete": True,
+        "verification_status": combined_report.get("verification_status", "inconclusive"),
         "classifier": classifier_result,
         "gemini_analysis": gemini_result,
         "combined_report": combined_report,
-        "result_source": "leaflens_classifier"
+        "engines": {
+            "classifier": "LeafLensAI trained plant classifier",
+            "vision_ai": GEMINI_MODEL
+        }
     }
 
 
@@ -448,6 +548,8 @@ USER QUESTION:
 
 GUIDELINES:
 - Use the attached plant report as context when available.
+- If the report verification_status is not "verified", treat classifier_prediction only as an unverified model guess. Do not describe it as a diagnosis and do not provide disease-specific treatment. Give safe general observation steps and ask for a clearer photo or confirmed plant name.
+- If the report verification_status is "verified", use verified_report as the primary scan context and explain its limits without overstating certainty.
 - Explain plant science in accessible language.
 - Clearly distinguish observation, possibility, and confirmed fact.
 - Ask useful follow-up questions when the plant species, symptoms,
@@ -484,34 +586,66 @@ Respond naturally in plain text.
     return response.text.strip()
 
 
+
+
 @app.post("/chat")
 async def plant_buddy(payload: LeafLensChatRequest):
     if not payload.message.strip():
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
 
-    if gemini_client is None:
-        return {
-            "success": True,
-            "reply": "I can help with general plant-care basics. For a plant disease result, upload a leaf photo in Plant Check so your trained LeafLensAI model can analyse it.",
-            "assistant": "Plant Buddy"
-        }
+    prompt = f"""You are Plant Buddy in LeafLensAI.
+Give friendly, accurate, concise plant-care advice.
+Do not invent diagnoses or claim to have seen an image not provided.
 
-    try:
-        reply = await run_in_threadpool(
-            generate_plant_buddy_reply,
-            payload
-        )
+Plant report:
+{json.dumps(payload.report or {}, ensure_ascii=False)[:8000]}
 
-        return {
-            "success": True,
-            "reply": reply,
-            "assistant": "LeafLensAI Plant Buddy"
-        }
+Recent conversation:
+{json.dumps(payload.history[-6:], ensure_ascii=False)[:5000]}
 
-    except Exception as e:
-        print("Plant Buddy error:", type(e).__name__, str(e))
-        return {
-            "success": True,
-            "reply": "I can help with general plant-care basics. For a plant disease result, upload a leaf photo in Plant Check so your trained LeafLensAI model can analyse it.",
-            "assistant": "Plant Buddy"
-        }
+User: {payload.message}
+
+RESPONSE STYLE:
+- Answer the exact question immediately.
+- Keep replies around 50-90 words. Use fewer when possible.
+- Use simple, natural, conversational language.
+- Never use Markdown bold, asterisks, headings or long introductions.
+- Avoid repeating information or asking unnecessary questions.
+- Give only the most useful practical actions.
+- Use short numbered steps only when instructions require them.
+- Ask at most one follow-up question, only when essential.
+- Do not invent plant diagnoses or unsafe treatments.
+"""
+
+    # Groq first: faster text responses
+    if GROQ_API_KEY:
+        try:
+            start = time.perf_counter()
+            reply = await asyncio.wait_for(run_in_threadpool(groq_text, prompt, 160, 0.3), timeout=14)
+            print(f"Plant Buddy Groq success: {GROQ_MODEL} | {time.perf_counter() - start:.2f}s")
+            return {
+                "success": True,
+                "reply": reply,
+                "assistant": "LeafLensAI Plant Buddy"
+            }
+        except Exception as e:
+            print("Plant Buddy Groq FAILED:", type(e).__name__, str(e))
+
+    # Gemini fallback
+    if gemini_client is not None:
+        try:
+            reply = await run_in_threadpool(
+                generate_plant_buddy_reply, payload
+            )
+            return {
+                "success": True,
+                "reply": reply,
+                "assistant": "LeafLensAI Plant Buddy"
+            }
+        except Exception as e:
+            print("Plant Buddy Gemini FAILED:", type(e).__name__, str(e))
+
+    raise HTTPException(
+        status_code=502,
+        detail="Plant Buddy is temporarily unavailable. Please try again."
+    )
