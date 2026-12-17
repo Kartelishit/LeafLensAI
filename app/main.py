@@ -673,3 +673,29 @@ RESPONSE STYLE:
             status_code=502,
             detail="Plant Buddy is temporarily unavailable. Please try again."
         )
+
+
+@app.get("/test-gemini")
+async def test_gemini():
+    if gemini_client is None:
+        return {"success": False, "error": "Gemini client not configured"}
+
+    try:
+        response = await run_in_threadpool(
+            gemini_client.models.generate_content,
+            model=GEMINI_MODEL,
+            contents="Reply exactly: GEMINI WORKS"
+        )
+        return {
+            "success": bool(response.text and response.text.strip()),
+            "model": GEMINI_MODEL,
+            "reply": response.text
+        }
+    except Exception as e:
+        print("Gemini diagnostic failed:", type(e).__name__, str(e))
+        return {
+            "success": False,
+            "model": GEMINI_MODEL,
+            "error": type(e).__name__,
+            "detail": str(e)[:500]
+        }
