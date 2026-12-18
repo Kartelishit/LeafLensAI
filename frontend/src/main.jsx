@@ -6,4 +6,5 @@ import './polish.css';
 import './polish2.css';
 import './polish3.css';
 import './premium.css';
+import './perf.css';
 createRoot(document.getElementById('root')).render(<React.StrictMode><App /></React.StrictMode>);

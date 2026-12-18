@@ -472,6 +472,23 @@ function PlantCard({ plant, onOpen }) {
   return <article className="home-plant-card"><button className="plant-image-button" onClick={onOpen}><img loading="lazy" decoding="async" src={plant.image} alt={plant.name}/><span className="plant-tag">IN YOUR GARDEN</span><span className="plant-open"><ArrowUpRight size={17}/></span></button><div className="home-plant-info"><div><h3>{plant.name}</h3><p>{plant.room} · {plant.note}</p></div><span className="water-label"><Droplets size={14}/>{plant.water}</span></div></article>;
 }
 
+async function shrinkImage(file, maxSide = 1600, quality = 0.85) {
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const w = Math.round(bitmap.width * scale), h = Math.round(bitmap.height * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, w, h);
+    if (bitmap.close) bitmap.close();
+    const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', quality));
+    if (!blob) return file;
+    return new File([blob], (file.name || 'leaf').replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+  } catch {
+    return file;
+  }
+}
+
 function PlantCheck({ onAskBuddy, onAddToGarden, analysis, setAnalysis }) {
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState('');
@@ -481,6 +498,7 @@ function PlantCheck({ onAskBuddy, onAddToGarden, analysis, setAnalysis }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const input = useRef(null);
+  const cameraInput = useRef(null);
   const [stage, setStage] = useState(0);
   useEffect(() => { if (!loading) { setStage(0); return; } const t = setInterval(() => setStage(s => Math.min(s + 1, 3)), 2200); return () => clearInterval(t); }, [loading]);
 
@@ -488,8 +506,9 @@ function PlantCheck({ onAskBuddy, onAddToGarden, analysis, setAnalysis }) {
 
   function selectFile(selected) {
     if (!selected) return;
-    if (!selected.type.startsWith('image/')) { setError('Please upload a JPG, PNG or WEBP image.'); return; }
-    if (selected.size > 12 * 1024 * 1024) { setError('Please choose an image smaller than 12 MB.'); return; }
+    const looksLikeImage = (selected.type || '').startsWith('image/') || /\.(jpe?g|png|webp|heic|heif|gif|bmp)$/i.test(selected.name || '');
+    if (!looksLikeImage) { setError('Please upload a JPG, PNG or WEBP image.'); return; }
+    if (selected.size > 30 * 1024 * 1024) { setError('Please choose an image smaller than 30 MB.'); return; }
     setFile(selected);
     setPreview(URL.createObjectURL(selected));
     setAnalysis(null);
@@ -500,7 +519,7 @@ function PlantCheck({ onAskBuddy, onAddToGarden, analysis, setAnalysis }) {
     if (!file) { setError('Choose a photo of your plant first.'); return; }
     setLoading(true); setError(''); setAnalysis(null);
     const body = new FormData();
-    body.append('file', file);
+    body.append('file', await shrinkImage(file));
     body.append('plant_name', plantName);
     body.append('symptoms', symptoms);
     try {
@@ -520,8 +539,9 @@ function PlantCheck({ onAskBuddy, onAddToGarden, analysis, setAnalysis }) {
     <div className="check-layout">
       <section className="check-form-card">
         <div className="form-card-heading"><div><span className="eyebrow">FIRST, THE PHOTO</span><h2>Let's meet your leaf.</h2><p>A sharp, well-lit image gives the model its best chance.</p></div><div className="camera-bubble"><Camera size={23}/></div></div>
-        <input ref={input} className="visually-hidden" type="file" accept="image/*" capture="environment" onChange={e => selectFile(e.target.files?.[0])}/>
-        {!preview ? <div className={`drop-area ${dragging ? 'dragging' : ''}`} role="button" tabIndex="0" onClick={() => input.current?.click()} onKeyDown={e => e.key === 'Enter' && input.current?.click()} onDragOver={e => {e.preventDefault();setDragging(true);}} onDragLeave={() => setDragging(false)} onDrop={e => {e.preventDefault();setDragging(false);selectFile(e.dataTransfer.files?.[0]);}}><div className="upload-art"><ImagePlus size={34}/><span>✳</span></div><h3>Drop your photo here.</h3><p>Or choose one from your device.</p><button type="button" className="btn-upload"><Upload size={17}/> Choose a photo</button><small>JPG · PNG · WEBP &nbsp; / &nbsp; UP TO 12 MB</small></div> : <div className={`chosen-image ${loading ? 'scanning' : ''}`}><img loading="lazy" decoding="async" src={preview} alt="Selected plant"/><div className="chosen-label"><CheckCircle2 size={16}/> LEAF IMAGE READY</div><button onClick={() => {setFile(null);setPreview('');setAnalysis(null);if(input.current)input.current.value='';}} aria-label="Remove selected photo"><X size={18}/></button></div>}
+        <input ref={input} className="visually-hidden" type="file" accept="image/*" onChange={e => { selectFile(e.target.files?.[0]); e.target.value = ''; }}/>
+        <input ref={cameraInput} className="visually-hidden" type="file" accept="image/*" capture="environment" onChange={e => { selectFile(e.target.files?.[0]); e.target.value = ''; }}/>
+        {!preview ? <div className={`drop-area ${dragging ? 'dragging' : ''}`} role="button" tabIndex="0" onClick={() => input.current?.click()} onKeyDown={e => e.key === 'Enter' && input.current?.click()} onDragOver={e => {e.preventDefault();setDragging(true);}} onDragLeave={() => setDragging(false)} onDrop={e => {e.preventDefault();setDragging(false);selectFile(e.dataTransfer.files?.[0]);}}><div className="upload-art"><ImagePlus size={34}/><span>✳</span></div><h3>Drop your photo here.</h3><p>Pick one from your gallery or take a new one.</p><div className="upload-actions"><button type="button" className="btn-upload"><Upload size={17}/> From gallery</button><button type="button" className="btn-upload" onClick={e => { e.stopPropagation(); cameraInput.current?.click(); }} onKeyDown={e => e.stopPropagation()}><Camera size={17}/> Take a photo</button></div><small>JPG · PNG · WEBP &nbsp; / &nbsp; UP TO 12 MB</small></div> : <div className={`chosen-image ${loading ? 'scanning' : ''}`}><img loading="lazy" decoding="async" src={preview} alt="Selected plant"/><div className="chosen-label"><CheckCircle2 size={16}/> LEAF IMAGE READY</div><button onClick={() => {setFile(null);setPreview('');setAnalysis(null);if(input.current)input.current.value='';}} aria-label="Remove selected photo"><X size={18}/></button></div>}
         <div className="form-fields"><label>WHAT PLANT IS IT? <span>OPTIONAL</span><input value={plantName} onChange={e => setPlantName(e.target.value)} placeholder="e.g. Tomato, Monstera, Rose..."/></label><label>WHAT HAVE YOU NOTICED? <span>OPTIONAL</span><textarea rows="3" value={symptoms} onChange={e => setSymptoms(e.target.value)} placeholder="Yellow leaves, tiny spots, curling, drooping..."/></label></div>
         {loading && <div className="scan-progress" role="status" aria-live="polite">{['Inspecting your photo','Reading visible signs','Comparing possible causes','Writing your care plan'].map((t,i) => <div key={t} className={i < stage ? 'done' : i === stage ? 'on' : ''}><i/>{t}</div>)}</div>}
         {error && <div className="inline-error" role="alert"><AlertCircle size={18}/>{error}</div>}

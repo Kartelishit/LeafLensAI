@@ -1,0 +1,28 @@
+/* LeafLensAI performance layer: same design, cheaper rendering. */
+.upload-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:2px}
+.upload-actions .btn-upload{margin:0}
+
+/* Phones/tablets: live backdrop blur re-draws on every scroll frame. These surfaces are
+   already 85-95% opaque, so removing the blur is visually almost identical. */
+@media (hover: none), (max-width: 900px) {
+  .workspace-header,
+  .check-form-card,.check-aside,.plant-report,.chat-panel,.suggestion-card,.buddy-note,
+  .mobile-tabbar,.mobile-nav-panel,.global-notice,.modal-backdrop,.cmdk-backdrop,
+  .floating-note,.floating-care,.gallery-stamp,.scan-glass-card,.garden-plant-status,.plant-remove,
+  .landing-header nav button,.header-cta,.dock button {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .workspace-header { background: #f9fbf5f2 !important; }
+  .mobile-tabbar { background: #fffdf6f4 !important; }
+  .mobile-nav-panel { background: #f9f7edf6 !important; }
+  .modal-backdrop { background: #12271fe0 !important; }
+
+  /* no per-bubble GPU layers, no tap flash, smoother touch scrolling */
+  .chat-row.user .chat-bubble,.chat-row.assistant .chat-bubble { transform: none !important; }
+  * { -webkit-tap-highlight-color: transparent; }
+  html { scroll-behavior: auto; }
+  .chat-thread { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+}
+
+@media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
