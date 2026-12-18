@@ -402,7 +402,7 @@ function Landing({ onEnter, onScan, onResources }) {
         </header>
         <div className="hero-copy">
           <span className="eyebrow"><Sparkles size={15}/> A FRESH TAKE ON PLANT CARE</span>
-          <h1>PLANT CARE<br /><span>SHOULDN'T BE</span><br />A GUESS.</h1>
+          <h1>SEE THE SYMPTOMS.<br /><span>FIND THE CAUSE.</span><br />SAVE THE LEAF.</h1>
           <p>Evidence before advice. Observe the signs, understand what they mean, and make better decisions for every leaf.</p>
           <div className="hero-actions"><button className="btn-primary" onClick={onScan}>Check a plant <ArrowUpRight size={17}/></button><button className="btn-quiet" onClick={() => scrollTo('features')}>Take a look around <ArrowDown size={16}/></button></div>
           <div className="hero-proof"><span><CheckCircle2 size={15}/> Clear, practical guidance</span><span><CheckCircle2 size={15}/> Made for curious growers</span></div>
