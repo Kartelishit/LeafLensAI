@@ -2,6 +2,7 @@ services:
   - type: web
     name: leaflensai-backend
     runtime: python
+    plan: free
     buildCommand: pip install -r requirements.txt
     healthCheckPath: /health
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
@@ -11,7 +12,7 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
-        value: gemini-3.1-flash-lite
+        value: gemini-3.5-flash-lite
       - key: OPENROUTER_API_KEY
         sync: false
       - key: OPENROUTER_MODEL

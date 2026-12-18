@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 import numpy as np
-import tensorflow as tf
+import onnxruntime as ort
 from PIL import Image, ImageOps
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -26,7 +26,7 @@ from google.genai import types
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env", override=True)
 
-MODEL_PATH = ROOT / "models/mobilenetv2_v3_finetune/best_model.keras"
+MODEL_PATH = ROOT / "models/leaf.onnx"  # your fine-tuned MobileNetV2, converted from best_model.keras
 CLASS_MAP_PATH = ROOT / "models/mobilenetv2_v3/class_indices.json"
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
@@ -112,7 +112,10 @@ app.add_middleware(
 
 
 print("Loading LeafLensAI classifier...")
-model = tf.keras.models.load_model(MODEL_PATH)
+# onnxruntime uses a fraction of TensorFlow's memory, so this fits Render's free 512 MB plan.
+_options = ort.SessionOptions()
+_options.intra_op_num_threads = 1
+model = ort.InferenceSession(str(MODEL_PATH), sess_options=_options, providers=["CPUExecutionProvider"])
 
 with open(CLASS_MAP_PATH, "r") as f:
     class_indices = json.load(f)
@@ -162,7 +165,7 @@ def prepare_image(image_bytes):
 # --------------------------------------------------
 
 def run_classifier(image_array):
-    probabilities = model.predict(image_array, verbose=0)[0]
+    probabilities = model.run(None, {"image": image_array})[0][0]
     top_indices = np.argsort(probabilities)[::-1][:5]
 
     results = [

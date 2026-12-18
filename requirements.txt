@@ -1,6 +1,6 @@
 fastapi==0.165.0
 uvicorn==0.54.0
-tensorflow==2.16.2
+onnxruntime==1.31.0
 numpy==1.26.4
 Pillow==13.0.0
 python-dotenv==1.2.4
