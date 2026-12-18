@@ -112,6 +112,7 @@ function FX({ onNavigate, onAddPlant }) {
     const B = '.btn-primary,.btn-cream,.header-cta';
     const reset = el => { el.style.removeProperty('--rx'); el.style.removeProperty('--ry'); el.style.removeProperty('--bx'); el.style.removeProperty('--by'); el.classList.remove('tilting'); };
     const move = e => {
+      if (e.pointerType !== 'mouse') return;
       root.style.setProperty('--mx', e.clientX + 'px'); root.style.setProperty('--my', e.clientY + 'px');
       root.style.setProperty('--px', ((e.clientX / innerWidth - .5) * 2).toFixed(3)); root.style.setProperty('--py', ((e.clientY / innerHeight - .5) * 2).toFixed(3));
       const c = e.target.closest?.(T);
@@ -183,15 +184,15 @@ function AddPlantDialog({ initialName = '', onSave, onClose }) {
 }
 
 const IMAGES = {
-  hero: 'https://images.unsplash.com/photo-1497250681960-ef046c08a56e?auto=format&fit=crop&w=2000&q=90',
-  monstera: 'https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=1100&q=88',
-  fern: 'https://images.unsplash.com/photo-1518531933037-91b2f5f229cc?auto=format&fit=crop&w=1100&q=88',
-  fiddle: 'https://images.unsplash.com/photo-1509423350716-97f9360b4e09?auto=format&fit=crop&w=1100&q=88',
-  leaves: 'https://images.unsplash.com/photo-1485955900006-10f4d324d411?auto=format&fit=crop&w=1100&q=88',
-  palm: 'https://images.unsplash.com/photo-1494438639946-1ebd1d20bf85?auto=format&fit=crop&w=1100&q=88',
-  pot: 'https://images.unsplash.com/photo-1487530811176-3780de880c2d?auto=format&fit=crop&w=1100&q=88',
-  greenhouse: 'https://images.unsplash.com/photo-1466692476868-aef1dfb1e735?auto=format&fit=crop&w=1500&q=88',
-  close: 'https://images.unsplash.com/photo-1509423350716-97f9360b4e09?auto=format&fit=crop&w=1500&q=88',
+  hero: 'https://images.unsplash.com/photo-1497250681960-ef046c08a56e?auto=format&fit=crop&w=1200&q=72',
+  monstera: 'https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=800&q=70',
+  fern: 'https://images.unsplash.com/photo-1518531933037-91b2f5f229cc?auto=format&fit=crop&w=800&q=70',
+  fiddle: 'https://images.unsplash.com/photo-1509423350716-97f9360b4e09?auto=format&fit=crop&w=800&q=70',
+  leaves: 'https://images.unsplash.com/photo-1485955900006-10f4d324d411?auto=format&fit=crop&w=800&q=70',
+  palm: 'https://images.unsplash.com/photo-1494438639946-1ebd1d20bf85?auto=format&fit=crop&w=800&q=70',
+  pot: 'https://images.unsplash.com/photo-1487530811176-3780de880c2d?auto=format&fit=crop&w=800&q=70',
+  greenhouse: 'https://images.unsplash.com/photo-1466692476868-aef1dfb1e735?auto=format&fit=crop&w=1000&q=70',
+  close: 'https://images.unsplash.com/photo-1509423350716-97f9360b4e09?auto=format&fit=crop&w=1000&q=70',
 };
 
 const ARTICLES = [
@@ -260,6 +261,7 @@ export default function App() {
   const [mobileNav, setMobileNav] = useState(false);
   const [adding, setAdding] = useState(false);
   const [pendingPlantName, setPendingPlantName] = useState('');
+  const [pendingSpecies, setPendingSpecies] = useState('');
   useReveal(`${view}-${page}-${plants.length}`);
 
   useEffect(() => {
@@ -271,7 +273,7 @@ export default function App() {
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 4000); return () => clearTimeout(t); }, [notice]);
 
   useEffect(() => {
-    localStorage.setItem('leaflens-plants-v1', JSON.stringify(plants));
+    try { localStorage.setItem('leaflens-plants-v1', JSON.stringify(plants)); } catch { /* storage may be unavailable */ }
   }, [plants]);
 
   function enterApp(target = 'home') {
@@ -288,23 +290,45 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  function addPlant(initialName = '') { setPendingPlantName(initialName); setAdding(true); }
+  function addPlant(initialName = '', species = '') {
+    // Buttons pass a click event here, so only accept real strings.
+    setPendingPlantName(typeof initialName === 'string' ? initialName : '');
+    setPendingSpecies(typeof species === 'string' ? species : '');
+    setAdding(true);
+  }
 
-  function savePlant(name, room) {
+  function closeAddPlant() {
     setAdding(false);
     setPendingPlantName('');
+    setPendingSpecies('');
+  }
+
+  function savePlant(name, room) {
+    const clean = String(name || '').trim().slice(0, 60);
+    if (!clean) return;
+    const fromScan = Boolean(pendingPlantName);
+    const species = pendingSpecies;
+    const issue = latestAnalysis?.combined_report?.likely_issue;
+    closeAddPlant();
+    setView('app');
+    navigate('garden');
+    if (plants.some(p => String(p.name).trim().toLowerCase() === clean.toLowerCase())) {
+      setNotice(`${clean} is already in your garden.`);
+      return;
+    }
+    const scanNote = [species, issue ? `Scan: ${issue}` : ''].filter(Boolean).join(' \u00b7 ');
     const newPlant = {
-      id: `plant-${Date.now()}`,
-      name,
+      id: `plant-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: clean,
       room,
       water: 'Set a routine',
       image: IMAGES.pot,
-      note: 'Added to your plant collection',
+      note: fromScan ? (scanNote || 'Added from your plant check') : 'Added to your plant collection',
       watered: false,
       lastWateredAt: null,
     };
     setPlants(prev => [newPlant, ...prev]);
-    setNotice(`${name} has been added to your garden on this device.`);
+    setNotice(`${clean} has been added to your garden.`);
   }
 
   function toggleWater(id) {
@@ -357,7 +381,7 @@ export default function App() {
         </div>
       )}
       <FX onNavigate={navigate} onAddPlant={addPlant} />
-      {adding && <AddPlantDialog initialName={pendingPlantName} onSave={savePlant} onClose={() => { setAdding(false); setPendingPlantName(''); }} />}
+      {adding && <AddPlantDialog initialName={pendingPlantName} onSave={savePlant} onClose={closeAddPlant} />}
       {selectedArticle && <ArticleModal article={selectedArticle} onClose={() => setSelectedArticle(null)} />}
     </div>
   );
@@ -379,7 +403,7 @@ function Landing({ onEnter, onScan, onResources }) {
         <div className="hero-copy">
           <span className="eyebrow"><Sparkles size={15}/> A FRESH TAKE ON PLANT CARE</span>
           <h1>PLANT CARE<br /><span>SHOULDN'T BE</span><br />A GUESS.</h1>
-          <p>Get to know your plants a little better. Spot the signs, understand what they might mean, and find your next best step.</p>
+          <p>Evidence before advice. Observe the signs, understand what they mean, and make better decisions for every leaf.</p>
           <div className="hero-actions"><button className="btn-primary" onClick={onScan}>Check a plant <ArrowUpRight size={17}/></button><button className="btn-quiet" onClick={() => scrollTo('features')}>Take a look around <ArrowDown size={16}/></button></div>
           <div className="hero-proof"><span><CheckCircle2 size={15}/> Clear, practical guidance</span><span><CheckCircle2 size={15}/> Made for curious growers</span></div>
         </div>
@@ -407,7 +431,7 @@ function Landing({ onEnter, onScan, onResources }) {
         <div className="experience-title"><span className="eyebrow"><Leaf size={15}/> YOUR GREEN WORLD, IN YOUR POCKET</span><h2>A LITTLE GARDEN.<br /><em>A LOT OF HEART.</em></h2><p>A calm, useful space for the plants you love and the questions that come with them.</p></div>
         <div className="experience-grid">
           <div className="experience-panel panel-garden"><div className="panel-copy"><span>01 / YOUR SPACE</span><h3>Know your<br /><em>green crew.</em></h3><p>Keep your plants, care notes and little wins together.</p></div><PhoneGarden /></div>
-          <div className="experience-panel panel-scan"><div className="panel-copy"><span>02 / A CLOSER LOOK</span><h3>Understand<br /><em>what you see.</em></h3><p>Turn a leaf photo into observations and sensible next steps.</p></div><div className="scan-photo"><img src={IMAGES.leaves} alt="Close-up of leafy foliage"/><div className="scan-frame"><i/><i/><i/><i/></div><div className="scan-glass-card"><span>YOUR PLANT CHECK</span><b>A clearer picture starts here.</b><div className="fake-progress"><i/></div></div></div></div>
+          <div className="experience-panel panel-scan"><div className="panel-copy"><span>02 / A CLOSER LOOK</span><h3>Understand<br /><em>what you see.</em></h3><p>Turn a leaf photo into observations and sensible next steps.</p></div><div className="scan-photo"><img loading="lazy" decoding="async" src={IMAGES.leaves} alt="Close-up of leafy foliage"/><div className="scan-frame"><i/><i/><i/><i/></div><div className="scan-glass-card"><span>YOUR PLANT CHECK</span><b>A clearer picture starts here.</b><div className="fake-progress"><i/></div></div></div></div>
         </div>
         <div className="bottom-callout"><div><span className="eyebrow">YOUR PLANT ERA STARTS HERE</span><h3>Ready to grow<br /><em>something good?</em></h3></div><button className="btn-primary" onClick={onEnter}>Enter LeafLensAI <ArrowUpRight size={17}/></button></div>
       </section>
@@ -418,10 +442,10 @@ function Landing({ onEnter, onScan, onResources }) {
 }
 
 function PhonePreview() {
-  return <div className="mock-phone"><div className="mock-notch"/><div className="mock-status"><span>9:41</span><span>● ▮ ▰</span></div><div className="mock-greeting">YOUR LITTLE GREEN CORNER</div><div className="mock-title">What are we<br/><em>growing today?</em></div><div className="mock-search"><Search size={14}/> Search plants or problems...</div><div className="mock-feature" style={{ backgroundImage: `linear-gradient(90deg,#1e4132d9,#1e413200),url(${IMAGES.monstera})` }}><span>YOUR NEW FAVOURITE TOOL</span><b>Plant check</b><small>Take a closer look</small></div><div className="mock-shortcuts"><span><Droplets/>Water</span><span><Sun/>Light</span><span><ScanLine/>Check</span></div><div className="mock-list-title">YOUR PLANTS <small>See all</small></div><div className="mock-plant"><img src={IMAGES.fern}/><b>Little Fern</b><small>Doing well</small></div><div className="mock-plant"><img src={IMAGES.fiddle}/><b>Fiddle-leaf fig</b><small>Needs a check-in</small></div></div>;
+  return <div className="mock-phone"><div className="mock-notch"/><div className="mock-status"><span>9:41</span><span>● ▮ ▰</span></div><div className="mock-greeting">YOUR LITTLE GREEN CORNER</div><div className="mock-title">What are we<br/><em>growing today?</em></div><div className="mock-search"><Search size={14}/> Search plants or problems...</div><div className="mock-feature" style={{ backgroundImage: `linear-gradient(90deg,#1e4132d9,#1e413200),url(${IMAGES.monstera})` }}><span>YOUR NEW FAVOURITE TOOL</span><b>Plant check</b><small>Take a closer look</small></div><div className="mock-shortcuts"><span><Droplets/>Water</span><span><Sun/>Light</span><span><ScanLine/>Check</span></div><div className="mock-list-title">YOUR PLANTS <small>See all</small></div><div className="mock-plant"><img loading="lazy" decoding="async" src={IMAGES.fern}/><b>Little Fern</b><small>Doing well</small></div><div className="mock-plant"><img loading="lazy" decoding="async" src={IMAGES.fiddle}/><b>Fiddle-leaf fig</b><small>Needs a check-in</small></div></div>;
 }
 function PhoneGarden() {
-  return <div className="garden-phone"><div className="mini-notch"/><div className="garden-phone-time">9:41 <span>● ▰</span></div><span className="garden-phone-greet">Hey, green thumb!</span><b className="garden-phone-title">Your garden <em>(03)</em></b>{[[IMAGES.monstera,'Monstera','2 days'],[IMAGES.fern,'Boston fern','Today'],[IMAGES.fiddle,'Fiddle-leaf fig','5 days']].map(([img,name,time])=><div className="phone-plant-row" key={name}><img src={img}/><b>{name}</b><span>{time}</span></div>)}<div className="phone-dock">⌂ ◉ ♡ ◎</div></div>;
+  return <div className="garden-phone"><div className="mini-notch"/><div className="garden-phone-time">9:41 <span>● ▰</span></div><span className="garden-phone-greet">Hey, green thumb!</span><b className="garden-phone-title">Your garden <em>(03)</em></b>{[[IMAGES.monstera,'Monstera','2 days'],[IMAGES.fern,'Boston fern','Today'],[IMAGES.fiddle,'Fiddle-leaf fig','5 days']].map(([img,name,time])=><div className="phone-plant-row" key={name}><img loading="lazy" decoding="async" src={img}/><b>{name}</b><span>{time}</span></div>)}<div className="phone-dock">⌂ ◉ ♡ ◎</div></div>;
 }
 
 function WorkspaceTitle({ eyebrow, title, accent, description, action }) {
@@ -445,7 +469,7 @@ function Overview({ history = [], onClearHistory, onOpenHistory, plants, onNavig
 }
 
 function PlantCard({ plant, onOpen }) {
-  return <article className="home-plant-card"><button className="plant-image-button" onClick={onOpen}><img src={plant.image} alt={plant.name}/><span className="plant-tag">IN YOUR GARDEN</span><span className="plant-open"><ArrowUpRight size={17}/></span></button><div className="home-plant-info"><div><h3>{plant.name}</h3><p>{plant.room} · {plant.note}</p></div><span className="water-label"><Droplets size={14}/>{plant.water}</span></div></article>;
+  return <article className="home-plant-card"><button className="plant-image-button" onClick={onOpen}><img loading="lazy" decoding="async" src={plant.image} alt={plant.name}/><span className="plant-tag">IN YOUR GARDEN</span><span className="plant-open"><ArrowUpRight size={17}/></span></button><div className="home-plant-info"><div><h3>{plant.name}</h3><p>{plant.room} · {plant.note}</p></div><span className="water-label"><Droplets size={14}/>{plant.water}</span></div></article>;
 }
 
 function PlantCheck({ onAskBuddy, onAddToGarden, analysis, setAnalysis }) {
@@ -497,7 +521,7 @@ function PlantCheck({ onAskBuddy, onAddToGarden, analysis, setAnalysis }) {
       <section className="check-form-card">
         <div className="form-card-heading"><div><span className="eyebrow">FIRST, THE PHOTO</span><h2>Let's meet your leaf.</h2><p>A sharp, well-lit image gives the model its best chance.</p></div><div className="camera-bubble"><Camera size={23}/></div></div>
         <input ref={input} className="visually-hidden" type="file" accept="image/*" capture="environment" onChange={e => selectFile(e.target.files?.[0])}/>
-        {!preview ? <div className={`drop-area ${dragging ? 'dragging' : ''}`} role="button" tabIndex="0" onClick={() => input.current?.click()} onKeyDown={e => e.key === 'Enter' && input.current?.click()} onDragOver={e => {e.preventDefault();setDragging(true);}} onDragLeave={() => setDragging(false)} onDrop={e => {e.preventDefault();setDragging(false);selectFile(e.dataTransfer.files?.[0]);}}><div className="upload-art"><ImagePlus size={34}/><span>✳</span></div><h3>Drop your photo here.</h3><p>Or choose one from your device.</p><button type="button" className="btn-upload"><Upload size={17}/> Choose a photo</button><small>JPG · PNG · WEBP &nbsp; / &nbsp; UP TO 12 MB</small></div> : <div className={`chosen-image ${loading ? 'scanning' : ''}`}><img src={preview} alt="Selected plant"/><div className="chosen-label"><CheckCircle2 size={16}/> LEAF IMAGE READY</div><button onClick={() => {setFile(null);setPreview('');setAnalysis(null);if(input.current)input.current.value='';}} aria-label="Remove selected photo"><X size={18}/></button></div>}
+        {!preview ? <div className={`drop-area ${dragging ? 'dragging' : ''}`} role="button" tabIndex="0" onClick={() => input.current?.click()} onKeyDown={e => e.key === 'Enter' && input.current?.click()} onDragOver={e => {e.preventDefault();setDragging(true);}} onDragLeave={() => setDragging(false)} onDrop={e => {e.preventDefault();setDragging(false);selectFile(e.dataTransfer.files?.[0]);}}><div className="upload-art"><ImagePlus size={34}/><span>✳</span></div><h3>Drop your photo here.</h3><p>Or choose one from your device.</p><button type="button" className="btn-upload"><Upload size={17}/> Choose a photo</button><small>JPG · PNG · WEBP &nbsp; / &nbsp; UP TO 12 MB</small></div> : <div className={`chosen-image ${loading ? 'scanning' : ''}`}><img loading="lazy" decoding="async" src={preview} alt="Selected plant"/><div className="chosen-label"><CheckCircle2 size={16}/> LEAF IMAGE READY</div><button onClick={() => {setFile(null);setPreview('');setAnalysis(null);if(input.current)input.current.value='';}} aria-label="Remove selected photo"><X size={18}/></button></div>}
         <div className="form-fields"><label>WHAT PLANT IS IT? <span>OPTIONAL</span><input value={plantName} onChange={e => setPlantName(e.target.value)} placeholder="e.g. Tomato, Monstera, Rose..."/></label><label>WHAT HAVE YOU NOTICED? <span>OPTIONAL</span><textarea rows="3" value={symptoms} onChange={e => setSymptoms(e.target.value)} placeholder="Yellow leaves, tiny spots, curling, drooping..."/></label></div>
         {loading && <div className="scan-progress" role="status" aria-live="polite">{['Inspecting your photo','Reading visible signs','Comparing possible causes','Writing your care plan'].map((t,i) => <div key={t} className={i < stage ? 'done' : i === stage ? 'on' : ''}><i/>{t}</div>)}</div>}
         {error && <div className="inline-error" role="alert"><AlertCircle size={18}/>{error}</div>}
@@ -548,13 +572,13 @@ function PlantReport({ result, onAskBuddy, onAddToGarden }) {
       {report.avoid_for_now?.length > 0 && <div className="insight-card insight-card-soft"><span className="eyebrow">AVOID FOR NOW</span><h3>Give it a break.</h3><ul>{report.avoid_for_now.map((item,i)=><li key={i}>{item}</li>)}</ul></div>}
       {report.when_to_seek_expert && <div className="insight-card insight-card-soft"><span className="eyebrow">WHEN TO GET HELP</span><h3>Bring in an expert.</h3><p>{report.when_to_seek_expert}</p></div>}
     </div>}
-    <div className="report-actions"><button onClick={() => navigator.clipboard?.writeText(`${toTitle(headline)}${plant ? ` (${plant})` : ''}${summary ? ` - ${summary}` : ''}`)}>Copy result</button><button onClick={() => window.print()}>Print result</button><button onClick={onAskBuddy}>Ask Plant Buddy <MessageCircle size={15}/></button>{canAddPlant && <button onClick={() => onAddToGarden(plant)}>Add {toTitle(plant)} to My Plants <Plus size={15}/></button>}</div>
+    <div className="report-actions"><button onClick={() => navigator.clipboard?.writeText(`${toTitle(headline)}${plant ? ` (${plant})` : ''}${summary ? ` - ${summary}` : ''}`)}>Copy result</button><button onClick={() => window.print()}>Print result</button><button onClick={onAskBuddy}>Ask Plant Buddy <MessageCircle size={15}/></button>{canAddPlant && <button onClick={() => { const m = plant.match(/^(.*?)\s*\((.*?)\)\s*$/); onAddToGarden(m ? m[1] : plant, m ? m[2] : ''); }}>Add to My Plants <Plus size={15}/></button>}</div>
     <p className="model-disclaimer"><ShieldCheck size={15}/> AI-assisted guidance, not a confirmed diagnosis. For valuable or badly affected plants, check with a local plant expert.</p>
   </section>;
 }
 
 function MyGarden({ plants, onAddPlant, onWater, onRemove, onScan }) {
-  return <div className="page-view garden-page"><WorkspaceTitle eyebrow="YOUR PERSONAL PLANT COLLECTION" title="Meet your" accent="green crew." description="A little home for the plants you're growing, the care you're learning and the moments worth remembering." action={<button className="btn-primary" onClick={onAddPlant}><Plus size={17}/> Add a plant</button>}/><div className="garden-banner" style={{ backgroundImage: `linear-gradient(90deg,#1f4133d9,#1f413300),url(${IMAGES.greenhouse})` }}><div><span className="eyebrow eyebrow-light">A COLLECTION IN PROGRESS</span><h2>Room to grow.<br/><em>Always.</em></h2><p>Every new leaf is a little win.</p></div><span className="garden-count">{String(plants.length).padStart(2,'0')}<small>PLANTS IN YOUR SPACE</small></span></div><div className="progress-card"><div><span>Today's watering</span><span>{plants.filter(p => p.watered).length} / {plants.length}</span></div><div className="progress-track"><i style={{ width: `${plants.length ? plants.filter(p => p.watered).length / plants.length * 100 : 0}%` }}/></div></div><div className="section-heading-row garden-list-heading"><div><span className="eyebrow">YOUR PLANTS, YOUR PACE</span><h2>The collection.</h2></div><span className="section-aside">A LITTLE LOVE GOES A LONG WAY</span></div><div className="garden-collection">{plants.map(plant => <article className="collection-card" key={plant.id}><div className="collection-image"><img src={plant.image} alt={plant.name}/><span className="garden-plant-status">{plant.watered ? 'WATERED TODAY' : 'CARE CHECK'}</span><button className="plant-remove" aria-label={`Remove ${plant.name}`} title="Remove plant" onClick={() => onRemove(plant.id)}><X size={16}/></button></div><div className="collection-info"><span className="eyebrow">{plant.room}</span><h3>{plant.name}</h3><p>{plant.note}</p><div className="collection-routine"><Droplets size={16}/><span>{plant.watered ? 'Watered today' : plant.water || 'Check soil before watering'}</span></div><button className={plant.watered ? 'water-done' : 'water-mark'} onClick={() => onWater(plant.id)}>{plant.watered ? <><Check size={16}/> Undo watering</> : <><Droplets size={16}/> Mark as watered</>}</button></div></article>)}<button className="collection-add" onClick={onAddPlant}><span><Plus size={30}/></span><h3>Make room<br/>for one more.</h3><p>Your next leafy friend is waiting.</p></button></div><div className="garden-journal-cta"><div><span className="eyebrow">START A LITTLE JOURNAL</span><h3>Notice the changes.<br/><em>Celebrate the growth.</em></h3><p>Take a plant photo now and compare it with a future check-in.</p><button className="btn-primary" onClick={onScan}>Start with a plant check <ArrowUpRight size={17}/></button></div><img src={IMAGES.fern} alt="Fern leaves"/></div></div>;
+  return <div className="page-view garden-page"><WorkspaceTitle eyebrow="YOUR PERSONAL PLANT COLLECTION" title="Meet your" accent="green crew." description="A little home for the plants you're growing, the care you're learning and the moments worth remembering." action={<button className="btn-primary" onClick={onAddPlant}><Plus size={17}/> Add a plant</button>}/><div className="garden-banner" style={{ backgroundImage: `linear-gradient(90deg,#1f4133d9,#1f413300),url(${IMAGES.greenhouse})` }}><div><span className="eyebrow eyebrow-light">A COLLECTION IN PROGRESS</span><h2>Room to grow.<br/><em>Always.</em></h2><p>Every new leaf is a little win.</p></div><span className="garden-count">{String(plants.length).padStart(2,'0')}<small>PLANTS IN YOUR SPACE</small></span></div><div className="progress-card"><div><span>Today's watering</span><span>{plants.filter(p => p.watered).length} / {plants.length}</span></div><div className="progress-track"><i style={{ width: `${plants.length ? plants.filter(p => p.watered).length / plants.length * 100 : 0}%` }}/></div></div><div className="section-heading-row garden-list-heading"><div><span className="eyebrow">YOUR PLANTS, YOUR PACE</span><h2>The collection.</h2></div><span className="section-aside">A LITTLE LOVE GOES A LONG WAY</span></div><div className="garden-collection">{plants.map(plant => <article className="collection-card" key={plant.id}><div className="collection-image"><img loading="lazy" decoding="async" src={plant.image} alt={plant.name}/><span className="garden-plant-status">{plant.watered ? 'WATERED TODAY' : 'CARE CHECK'}</span><button className="plant-remove" aria-label={`Remove ${plant.name}`} title="Remove plant" onClick={() => onRemove(plant.id)}><X size={16}/></button></div><div className="collection-info"><span className="eyebrow">{plant.room}</span><h3>{plant.name}</h3><p>{plant.note}</p><div className="collection-routine"><Droplets size={16}/><span>{plant.watered ? 'Watered today' : plant.water || 'Check soil before watering'}</span></div><button className={plant.watered ? 'water-done' : 'water-mark'} onClick={() => onWater(plant.id)}>{plant.watered ? <><Check size={16}/> Undo watering</> : <><Droplets size={16}/> Mark as watered</>}</button></div></article>)}<button className="collection-add" onClick={onAddPlant}><span><Plus size={30}/></span><h3>Make room<br/>for one more.</h3><p>Your next leafy friend is waiting.</p></button></div><div className="garden-journal-cta"><div><span className="eyebrow">START A LITTLE JOURNAL</span><h3>Notice the changes.<br/><em>Celebrate the growth.</em></h3><p>Take a plant photo now and compare it with a future check-in.</p><button className="btn-primary" onClick={onScan}>Start with a plant check <ArrowUpRight size={17}/></button></div><img loading="lazy" decoding="async" src={IMAGES.fern} alt="Fern leaves"/></div></div>;
 }
 
 function CareLibrary({ onArticle }) {
@@ -562,16 +586,16 @@ function CareLibrary({ onArticle }) {
   const [category, setCategory] = useState('Everything');
   const categories = ['Everything','The basics','Light & location','Plant problems','Seasonal care'];
   const filtered = useMemo(() => ARTICLES.filter(a => (category === 'Everything' || a.category === category) && `${a.title} ${a.desc} ${a.category} ${a.tag}`.toLowerCase().includes(query.toLowerCase())), [query, category]);
-  return <div className="page-view library-page"><WorkspaceTitle eyebrow="THE LEAFLENSAI GROWING GUIDE" title="A little knowledge" accent="goes a long way." description="Approachable guides for the everyday questions, the mysterious leaves and the little rituals that help plants thrive." action={<div className="library-mark"><BookOpen size={27}/><span>THE<br/>GROWING<br/>GUIDE</span></div>}/><div className="library-hero"><div><span className="eyebrow eyebrow-light">LEARN SOMETHING LEAFY</span><h2>Good care starts<br/>with <em>good questions.</em></h2><p>Small, useful reads for growing with a little more confidence.</p></div><img src={IMAGES.pot} alt="A plant in a pot"/></div><div className="library-toolbar"><div className="library-search"><Search size={19}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search watering, yellow leaves, light..."/><span>{filtered.length} GUIDES</span></div><div className="category-filters">{categories.map(item => <button key={item} className={category === item ? 'selected' : ''} onClick={() => setCategory(item)}>{item}</button>)}</div></div><div className="resource-grid">{filtered.map((article,i) => <ResourceCard key={article.id} article={article} featured={i===0 && category==='Everything' && !query} onClick={() => onArticle(article)}/>)}</div>{filtered.length===0 && <div className="empty-state"><Search size={35}/><h3>No guides found just yet.</h3><p>Try a different search or pick another topic.</p></div>}<div className="library-note"><Lightbulb size={24}/><div><b>A gentle reminder</b><p>Plant care isn't one-size-fits-all. Use these guides as a starting point, then notice what works for your plant and its environment.</p></div></div></div>;
+  return <div className="page-view library-page"><WorkspaceTitle eyebrow="THE LEAFLENSAI GROWING GUIDE" title="A little knowledge" accent="goes a long way." description="Approachable guides for the everyday questions, the mysterious leaves and the little rituals that help plants thrive." action={<div className="library-mark"><BookOpen size={27}/><span>THE<br/>GROWING<br/>GUIDE</span></div>}/><div className="library-hero"><div><span className="eyebrow eyebrow-light">LEARN SOMETHING LEAFY</span><h2>Good care starts<br/>with <em>good questions.</em></h2><p>Small, useful reads for growing with a little more confidence.</p></div><img loading="lazy" decoding="async" src={IMAGES.pot} alt="A plant in a pot"/></div><div className="library-toolbar"><div className="library-search"><Search size={19}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search watering, yellow leaves, light..."/><span>{filtered.length} GUIDES</span></div><div className="category-filters">{categories.map(item => <button key={item} className={category === item ? 'selected' : ''} onClick={() => setCategory(item)}>{item}</button>)}</div></div><div className="resource-grid">{filtered.map((article,i) => <ResourceCard key={article.id} article={article} featured={i===0 && category==='Everything' && !query} onClick={() => onArticle(article)}/>)}</div>{filtered.length===0 && <div className="empty-state"><Search size={35}/><h3>No guides found just yet.</h3><p>Try a different search or pick another topic.</p></div>}<div className="library-note"><Lightbulb size={24}/><div><b>A gentle reminder</b><p>Plant care isn't one-size-fits-all. Use these guides as a starting point, then notice what works for your plant and its environment.</p></div></div></div>;
 }
 
 function ResourceCard({ article, featured, onClick }) {
-  return <button className={`resource-card ${featured ? 'resource-featured' : ''}`} onClick={onClick}><div className="resource-image"><img src={article.image} alt=""/><span>{article.tag}</span><i><ArrowUpRight size={18}/></i></div><div className="resource-copy"><span>{article.category} <b>·</b> {article.time}</span><h3>{article.title}</h3><p>{article.desc}</p><strong>Read the guide <ArrowRight size={15}/></strong></div></button>;
+  return <button className={`resource-card ${featured ? 'resource-featured' : ''}`} onClick={onClick}><div className="resource-image"><img loading="lazy" decoding="async" src={article.image} alt=""/><span>{article.tag}</span><i><ArrowUpRight size={18}/></i></div><div className="resource-copy"><span>{article.category} <b>·</b> {article.time}</span><h3>{article.title}</h3><p>{article.desc}</p><strong>Read the guide <ArrowRight size={15}/></strong></div></button>;
 }
 
 function ArticleModal({ article, onClose }) {
   const Icon = article.icon;
-  return <div className="modal-backdrop" role="presentation" onMouseDown={e => e.target===e.currentTarget && onClose()}><article className="article-modal"><button className="modal-close" onClick={onClose} aria-label="Close article"><X/></button><img src={article.image} alt=""/><div className="article-content"><span className="eyebrow"><Icon size={15}/>{article.category} · {article.time}</span><h2>{article.title}</h2><p className="article-lede">{article.desc}</p><p>Start by observing the plant rather than following a strict rule. Notice the condition of the leaves, the moisture of the soil, the amount of light the plant receives and whether anything has changed recently.</p><ul className="key-points">{(POINTS[article.tag] || []).map(t => <li key={t}>{t}</li>)}</ul><h3>What to look for</h3><p>Check the plant gently and compare more than one sign. A single yellow leaf, for example, can have several explanations. Look for patterns across the plant and keep notes about when changes appear.</p><h3>A sensible next step</h3><p>Make one small adjustment at a time, then give the plant a little time to respond. Avoid stacking treatments or making several big changes at once. If symptoms spread or become severe, ask a qualified local plant-care professional for help.</p><div className="article-takeaway"><Sparkles size={20}/><p><b>The little takeaway:</b> consistency and observation beat guesswork. Your plant will tell you more when you give it time.</p></div><button className="btn-primary" onClick={onClose}>Back to the care library <ArrowLeft size={17}/></button></div></article></div>;
+  return <div className="modal-backdrop" role="presentation" onMouseDown={e => e.target===e.currentTarget && onClose()}><article className="article-modal"><button className="modal-close" onClick={onClose} aria-label="Close article"><X/></button><img loading="lazy" decoding="async" src={article.image} alt=""/><div className="article-content"><span className="eyebrow"><Icon size={15}/>{article.category} · {article.time}</span><h2>{article.title}</h2><p className="article-lede">{article.desc}</p><p>Start by observing the plant rather than following a strict rule. Notice the condition of the leaves, the moisture of the soil, the amount of light the plant receives and whether anything has changed recently.</p><ul className="key-points">{(POINTS[article.tag] || []).map(t => <li key={t}>{t}</li>)}</ul><h3>What to look for</h3><p>Check the plant gently and compare more than one sign. A single yellow leaf, for example, can have several explanations. Look for patterns across the plant and keep notes about when changes appear.</p><h3>A sensible next step</h3><p>Make one small adjustment at a time, then give the plant a little time to respond. Avoid stacking treatments or making several big changes at once. If symptoms spread or become severe, ask a qualified local plant-care professional for help.</p><div className="article-takeaway"><Sparkles size={20}/><p><b>The little takeaway:</b> consistency and observation beat guesswork. Your plant will tell you more when you give it time.</p></div><button className="btn-primary" onClick={onClose}>Back to the care library <ArrowLeft size={17}/></button></div></article></div>;
 }
 
 function PlantBuddy({ analysis }) {
