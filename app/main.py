@@ -1,5 +1,6 @@
 from fastapi.middleware.cors import CORSMiddleware
 import asyncio
+from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 import base64
 import time
 import urllib.error
@@ -38,6 +39,56 @@ OPENROUTER_FALLBACK_MODELS = [
     m.strip() for m in os.getenv("OPENROUTER_FALLBACK_MODELS", "openrouter/free").split(",") if m.strip()
 ]
 
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b")
+
+
+def groq_text(prompt, max_tokens=1500, temperature=0.3, image=None, json_mode=False):
+    if not GROQ_API_KEY:
+        raise RuntimeError("GROQ_API_KEY is missing")
+    payload = {
+        "model": GROQ_MODEL,
+        "messages": [{"role": "user", "content": prompt if image is None else [
+            {"type": "text", "text": prompt},
+            {"type": "image_url", "image_url": {
+                "url": "data:image/jpeg;base64," + base64.b64encode(image).decode()}},
+        ]}],
+        "max_completion_tokens": max_tokens,
+        "temperature": temperature,
+    }
+    extras = {"reasoning_effort": "none"}  # answer directly, no long thinking
+    if json_mode:
+        extras["response_format"] = {"type": "json_object"}
+
+    # If the model rejects an optional setting (HTTP 400), try once without them.
+    for body in ({**payload, **extras}, payload):
+        request = urllib.request.Request(
+            "https://api.groq.com/openai/v1/chat/completions",
+            data=json.dumps(body).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {GROQ_API_KEY}",
+                "Content-Type": "application/json",
+                "User-Agent": "LeafLensAI/2.0",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                result = json.loads(response.read().decode("utf-8"))
+            text = (result["choices"][0]["message"].get("content") or "").strip()
+            text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
+            if not text:
+                raise RuntimeError("Groq returned empty content")
+            print("Groq success:", GROQ_MODEL)
+            return text
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", errors="replace")[:400]
+            print("Groq HTTP", e.code, detail)
+            if e.code != 400:
+                break
+    raise RuntimeError("Groq request failed")
+
+
 def _extract_openrouter_text(result):
     choices = result.get("choices") or []
     if not choices:
@@ -51,54 +102,119 @@ def _extract_openrouter_text(result):
     raise RuntimeError("OpenRouter returned empty content (finish_reason=%s)" % choices[0].get("finish_reason"))
 
 
-def openrouter_text(prompt, max_tokens=1500, temperature=0.3, image=None):
+def openrouter_text(prompt, max_tokens=1500, temperature=0.3, image=None, model_name=None):
     if not OPENROUTER_API_KEY:
         raise RuntimeError("OPENROUTER_API_KEY is missing")
-    models = [m.strip() for m in (OPENROUTER_MODEL or "").split(",") if m.strip()]
-    models += [m for m in OPENROUTER_FALLBACK_MODELS if m not in models]
-    # openrouter/free picks a free model per request, so a second try can reach another one.
-    if "openrouter/free" in models:
-        models.append("openrouter/free")
-    if not models:
-        raise RuntimeError("No OpenRouter model configured")
-    last_error = None
-    for model_name in models:
-        payload = {
-            "model": model_name,
-            "messages": [{"role": "user", "content": prompt if image is None else [
-                {"type": "text", "text": prompt},
-                {"type": "image_url", "image_url": {
-                    "url": "data:image/jpeg;base64," + base64.b64encode(image).decode()}},
-            ]}],
-            "max_tokens": max_tokens,
-            "temperature": temperature,
-            "reasoning": {"exclude": True, "effort": "low"},
-        }
-        request = urllib.request.Request(
-            "https://openrouter.ai/api/v1/chat/completions",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Authorization": f"Bearer {OPENROUTER_API_KEY}",
-                "Content-Type": "application/json",
-                "HTTP-Referer": "https://leaflensai.onrender.com",
-                "X-Title": "LeafLensAI",
-            },
-            method="POST",
+    if not model_name:
+        models = [m.strip() for m in (OPENROUTER_MODEL or "").split(",") if m.strip()]
+        models += [m for m in OPENROUTER_FALLBACK_MODELS if m not in models]
+        if not models:
+            raise RuntimeError("No OpenRouter model configured")
+        last_error = None
+        for candidate in models:
+            try:
+                return openrouter_text(prompt, max_tokens, temperature, image, candidate)
+            except Exception as exc:
+                last_error = exc
+        raise RuntimeError("All OpenRouter models failed: %s" % last_error)
+
+    payload = {
+        "model": model_name,
+        "messages": [{"role": "user", "content": prompt if image is None else [
+            {"type": "text", "text": prompt},
+            {"type": "image_url", "image_url": {
+                "url": "data:image/jpeg;base64," + base64.b64encode(image).decode()}},
+        ]}],
+        "max_tokens": max_tokens,
+        "temperature": temperature,
+        "reasoning": {"exclude": True, "effort": "low"},
+    }
+    request = urllib.request.Request(
+        "https://openrouter.ai/api/v1/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+            "Content-Type": "application/json",
+            "HTTP-Referer": "https://leaflensai.onrender.com",
+            "X-Title": "LeafLensAI",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            result = json.loads(response.read().decode("utf-8"))
+        text = _extract_openrouter_text(result)
+        print("OpenRouter success:", model_name)
+        return text
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")[:400]
+        print("OpenRouter HTTP", exc.code, "on", model_name, body)
+        raise RuntimeError("HTTP %s on %s" % (exc.code, model_name)) from exc
+
+
+def _parse_json_response(text):
+    text = re.sub(r"^```(?:json)?\s*", "", text.strip())
+    text = re.sub(r"\s*```$", "", text)
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        first, last = text.find("{"), text.rfind("}")
+        if first < 0 or last <= first:
+            raise
+        return json.loads(text[first:last + 1])
+
+
+def _race_backup_models(prompt, image):
+    jobs = {}
+    if GROQ_API_KEY:
+        jobs["groq"] = lambda: groq_text(
+            prompt, max_tokens=2048, temperature=0.2, image=image, json_mode=True
         )
-        try:
-            with urllib.request.urlopen(request, timeout=25) as response:
-                result = json.loads(response.read().decode("utf-8"))
-            text = _extract_openrouter_text(result)
-            print("OpenRouter success:", model_name)
-            return text
-        except urllib.error.HTTPError as e:
-            body = e.read().decode("utf-8", errors="replace")[:400]
-            print("OpenRouter HTTP", e.code, "on", model_name, body)
-            last_error = RuntimeError("HTTP %s on %s" % (e.code, model_name))
-        except Exception as e:
-            print("OpenRouter failed on", model_name, type(e).__name__, e)
-            last_error = e
-    raise RuntimeError("All OpenRouter models failed: %s" % last_error)
+
+    if OPENROUTER_API_KEY:
+        models = [m.strip() for m in (OPENROUTER_MODEL or "").split(",") if m.strip()]
+        models.extend(m for m in OPENROUTER_FALLBACK_MODELS if m not in models)
+        # Do not launch the same model twice.
+        models = list(dict.fromkeys(models))
+        for model_name in models:
+            jobs["openrouter:" + model_name] = (
+                lambda model_name=model_name: openrouter_text(
+                    prompt, max_tokens=2048, temperature=0.2, image=image,
+                    model_name=model_name
+                )
+            )
+
+    if not jobs:
+        raise RuntimeError("No backup vision providers are configured")
+
+    executor = ThreadPoolExecutor(max_workers=len(jobs))
+    futures = {executor.submit(fn): name for name, fn in jobs.items()}
+    errors = []
+    try:
+        pending = set(futures)
+        while pending:
+            done, pending = wait(pending, timeout=22, return_when=FIRST_COMPLETED)
+            if not done:
+                break
+            for future in done:
+                name = futures[future]
+                try:
+                    parsed = _parse_json_response(future.result())
+                    if not isinstance(parsed, dict):
+                        raise ValueError("Response was not a JSON object")
+                    parsed["_engine"] = name
+                    print("Backup race winner:", name)
+                    return parsed
+                except Exception as exc:
+                    errors.append(f"{name}: {type(exc).__name__}: {str(exc)[:160]}")
+                    print("Backup provider failed:", name, type(exc).__name__, str(exc)[:200])
+        raise RuntimeError("All parallel backup providers failed: " + "; ".join(errors))
+    finally:
+        # Do not hold the API response open for slower losing requests.
+        for future in futures:
+            if not future.done():
+                future.cancel()
+        executor.shutdown(wait=False, cancel_futures=True)
 
 
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
@@ -196,51 +312,39 @@ def run_classifier(image_array):
 
 def generate_json(contents):
     engine = GEMINI_MODEL
-    try:
-        if gemini_client is None:
-            raise RuntimeError("Gemini API key is not configured.")
-        config = types.GenerateContentConfig(
-            response_mime_type="application/json",
-            temperature=0.2,
-            max_output_tokens=2048,
-            thinking_config=types.ThinkingConfig(
-                thinking_level=types.ThinkingLevel.MINIMAL
-            ),
-            # With OpenRouter available, give Gemini one short try only.
-            http_options=types.HttpOptions(timeout=10000) if OPENROUTER_API_KEY else None,
-        )
-        if OPENROUTER_API_KEY:
+    has_backup = bool(GROQ_API_KEY or OPENROUTER_API_KEY)
+    prompt, image_part = contents
+    image = image_part.inline_data.data
+
+    if gemini_client is not None:
+        try:
+            config = types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.2,
+                max_output_tokens=2048,
+                thinking_config=types.ThinkingConfig(
+                    thinking_level=types.ThinkingLevel.MINIMAL
+                ),
+                http_options=types.HttpOptions(timeout=5000) if has_backup else None,
+            )
             response = gemini_client.models.generate_content(
                 model=GEMINI_MODEL, contents=contents, config=config
             )
-        else:
-            response = gemini_generate_with_fallback(
-                model=GEMINI_MODEL, contents=contents, config=config
-            )
-        text = (response.text or "").strip()
-        if not text:
-            raise RuntimeError("Gemini returned an empty response.")
-    except Exception as exc:
-        if not OPENROUTER_API_KEY:
-            raise
-        print("Gemini unavailable, using OpenRouter:", type(exc).__name__, str(exc)[:200])
-        engine = "openrouter"
-        prompt, image_part = contents
-        text = openrouter_text(prompt, max_tokens=2048, temperature=0.2,
-                               image=image_part.inline_data.data).strip()
+            parsed = _parse_json_response((response.text or "").strip())
+            if not isinstance(parsed, dict):
+                raise ValueError("Gemini response was not a JSON object")
+            parsed["_engine"] = GEMINI_MODEL
+            print("Gemini success:", GEMINI_MODEL)
+            return parsed
+        except Exception as exc:
+            print("Gemini priority attempt failed; starting parallel backup race:",
+                  type(exc).__name__, str(exc)[:200])
+    elif not has_backup:
+        raise RuntimeError("No vision provider is configured")
 
-    text = re.sub(r"^```(?:json)?\s*", "", text)
-    text = re.sub(r"\s*```$", "", text)
-
-    try:
-        result = json.loads(text)
-    except json.JSONDecodeError:
-        first, last = text.find("{"), text.rfind("}")
-        if first == -1 or last <= first:
-            raise
-        result = json.loads(text[first:last + 1])
-    result["_engine"] = engine
-    return result
+    if has_backup:
+        return _race_backup_models(prompt, image)
+    raise RuntimeError("Gemini failed and no backup providers are configured")
 
 
 # --------------------------------------------------
@@ -448,6 +552,8 @@ def health():
         "gemini_configured": gemini_client is not None,
         "openrouter_configured": bool(OPENROUTER_API_KEY),
         "openrouter_model": OPENROUTER_MODEL,
+        "groq_configured": bool(GROQ_API_KEY),
+        "groq_model": GROQ_MODEL,
         
         "gemini_model": GEMINI_MODEL
     }
@@ -495,7 +601,7 @@ async def analyze(
         raise HTTPException(status_code=400, detail=str(e))
 
     async def vision():
-        if gemini_client is None and not OPENROUTER_API_KEY:
+        if gemini_client is None and not (GROQ_API_KEY or OPENROUTER_API_KEY):
             return None
         try:
             return await asyncio.wait_for(
@@ -660,6 +766,13 @@ RESPONSE STYLE:
             engine = "gemini:" + GEMINI_MODEL
         except Exception as e:
             print("Plant Buddy Gemini FAILED:", type(e).__name__, str(e))
+
+    if not reply and GROQ_API_KEY:
+        try:
+            reply = await run_in_threadpool(groq_text, prompt, max_tokens=900, temperature=0.3)
+            engine = "groq:" + GROQ_MODEL
+        except Exception as e:
+            print("Plant Buddy Groq FAILED:", type(e).__name__, str(e))
 
     if not reply:
         raise HTTPException(status_code=502, detail="Plant Buddy is temporarily unavailable. Please try again.")
