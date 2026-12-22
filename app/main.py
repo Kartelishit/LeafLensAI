@@ -1,5 +1,6 @@
 from fastapi.middleware.cors import CORSMiddleware
 import asyncio
+import base64
 import time
 import urllib.error
 import urllib.request
@@ -50,7 +51,7 @@ def _extract_openrouter_text(result):
     raise RuntimeError("OpenRouter returned empty content (finish_reason=%s)" % choices[0].get("finish_reason"))
 
 
-def openrouter_text(prompt, max_tokens=1500, temperature=0.3):
+def openrouter_text(prompt, max_tokens=1500, temperature=0.3, image=None):
     if not OPENROUTER_API_KEY:
         raise RuntimeError("OPENROUTER_API_KEY is missing")
     models = [m.strip() for m in (OPENROUTER_MODEL or "").split(",") if m.strip()]
@@ -64,7 +65,11 @@ def openrouter_text(prompt, max_tokens=1500, temperature=0.3):
     for model_name in models:
         payload = {
             "model": model_name,
-            "messages": [{"role": "user", "content": prompt}],
+            "messages": [{"role": "user", "content": prompt if image is None else [
+                {"type": "text", "text": prompt},
+                {"type": "image_url", "image_url": {
+                    "url": "data:image/jpeg;base64," + base64.b64encode(image).decode()}},
+            ]}],
             "max_tokens": max_tokens,
             "temperature": temperature,
             "reasoning": {"exclude": True, "effort": "low"},
@@ -148,8 +153,8 @@ def prepare_image(image_bytes):
         # Gemini receives a clean JPEG version of the original image.
         gemini_buffer = io.BytesIO()
         gemini_copy = image.copy()
-        gemini_copy.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
-        gemini_copy.save(gemini_buffer, format="JPEG", quality=85)
+        gemini_copy.thumbnail((768, 768), Image.Resampling.LANCZOS)
+        gemini_copy.save(gemini_buffer, format="JPEG", quality=80)
 
         # The classifier has MobileNetV2 preprocessing INSIDE its graph.
         # Therefore, supply raw RGB pixel values from 0 to 255 here.
@@ -190,36 +195,52 @@ def run_classifier(image_array):
 # --------------------------------------------------
 
 def generate_json(contents):
-    if gemini_client is None:
-        raise RuntimeError("Gemini API key is not configured.")
-
-    response = gemini_generate_with_fallback(
-        model=GEMINI_MODEL,
-        contents=contents,
-        config=types.GenerateContentConfig(
+    engine = GEMINI_MODEL
+    try:
+        if gemini_client is None:
+            raise RuntimeError("Gemini API key is not configured.")
+        config = types.GenerateContentConfig(
             response_mime_type="application/json",
             temperature=0.2,
             max_output_tokens=2048,
             thinking_config=types.ThinkingConfig(
                 thinking_level=types.ThinkingLevel.MINIMAL
-            )
+            ),
+            # With OpenRouter available, give Gemini one short try only.
+            http_options=types.HttpOptions(timeout=10000) if OPENROUTER_API_KEY else None,
         )
-    )
+        if OPENROUTER_API_KEY:
+            response = gemini_client.models.generate_content(
+                model=GEMINI_MODEL, contents=contents, config=config
+            )
+        else:
+            response = gemini_generate_with_fallback(
+                model=GEMINI_MODEL, contents=contents, config=config
+            )
+        text = (response.text or "").strip()
+        if not text:
+            raise RuntimeError("Gemini returned an empty response.")
+    except Exception as exc:
+        if not OPENROUTER_API_KEY:
+            raise
+        print("Gemini unavailable, using OpenRouter:", type(exc).__name__, str(exc)[:200])
+        engine = "openrouter"
+        prompt, image_part = contents
+        text = openrouter_text(prompt, max_tokens=2048, temperature=0.2,
+                               image=image_part.inline_data.data).strip()
 
-    if not response.text:
-        raise RuntimeError("Gemini returned an empty response.")
-
-    text = response.text.strip()
     text = re.sub(r"^```(?:json)?\s*", "", text)
     text = re.sub(r"\s*```$", "", text)
 
     try:
-        return json.loads(text)
+        result = json.loads(text)
     except json.JSONDecodeError:
         first, last = text.find("{"), text.rfind("}")
-        if first != -1 and last > first:
-            return json.loads(text[first:last + 1])
-        raise
+        if first == -1 or last <= first:
+            raise
+        result = json.loads(text[first:last + 1])
+    result["_engine"] = engine
+    return result
 
 
 # --------------------------------------------------
@@ -286,7 +307,7 @@ def analyze_with_gemini(image_bytes, plant_name="", symptoms=""):
     image_part = types.Part.from_bytes(data=image_bytes, mime_type="image/jpeg")
 
     prompt = f"""
-You are Growora AI, an expert plant pathologist and friendly gardening coach.
+You are LeafLensAI, an expert plant pathologist and friendly gardening coach.
 Look carefully at the attached photo and give the person a clear, useful answer.
 
 User hints (may be empty, never trust them over the photo):
@@ -474,7 +495,7 @@ async def analyze(
         raise HTTPException(status_code=400, detail=str(e))
 
     async def vision():
-        if gemini_client is None:
+        if gemini_client is None and not OPENROUTER_API_KEY:
             return None
         try:
             return await asyncio.wait_for(
@@ -509,7 +530,7 @@ async def analyze(
         "classifier": classifier_result,
         "gemini_analysis": vision_summary,
         "combined_report": report,
-        "engines": {"vision_ai": GEMINI_MODEL}
+        "engines": {"vision_ai": gemini_result.get("_engine", GEMINI_MODEL)}
     }
 
 
@@ -601,7 +622,7 @@ async def plant_buddy(payload: LeafLensChatRequest):
     if not payload.message.strip():
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
 
-    prompt = f"""You are Plant Buddy in Growora AI.
+    prompt = f"""You are Plant Buddy in LeafLensAI.
 Give friendly, accurate, concise plant-care advice.
 Do not invent diagnoses or claim to have seen an image not provided.
 
@@ -644,7 +665,7 @@ RESPONSE STYLE:
         raise HTTPException(status_code=502, detail="Plant Buddy is temporarily unavailable. Please try again.")
 
     print("Plant Buddy SUCCESS:", engine)
-    return {"success": True, "reply": reply, "assistant": "Growora AI Plant Buddy"}
+    return {"success": True, "reply": reply, "assistant": "LeafLensAI Plant Buddy"}
 
 
 @app.get("/test-gemini")

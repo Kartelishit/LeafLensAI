@@ -26,3 +26,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+.chosen-image.scanning { position: relative; overflow: hidden; }
+.chosen-image.scanning::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: #9effb8; box-shadow: 0 0 24px 8px #9effb8aa; animation: leafscan 1.8s ease-in-out infinite alternate; }
+@keyframes leafscan { to { top: calc(100% - 3px); } }
+@media (prefers-reduced-motion: reduce) { .chosen-image.scanning::after { display: none; } }

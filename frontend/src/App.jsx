@@ -472,7 +472,7 @@ function PlantCard({ plant, onOpen }) {
   return <article className="home-plant-card"><button className="plant-image-button" onClick={onOpen}><img loading="lazy" decoding="async" src={plant.image} alt={plant.name}/><span className="plant-tag">IN YOUR GARDEN</span><span className="plant-open"><ArrowUpRight size={17}/></span></button><div className="home-plant-info"><div><h3>{plant.name}</h3><p>{plant.room} · {plant.note}</p></div><span className="water-label"><Droplets size={14}/>{plant.water}</span></div></article>;
 }
 
-async function shrinkImage(file, maxSide = 1600, quality = 0.85) {
+async function shrinkImage(file, maxSide = 1024, quality = 0.85) {
   try {
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
     const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
