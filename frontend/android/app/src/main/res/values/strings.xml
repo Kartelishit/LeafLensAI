@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">LeafLensAI</string>
-    <string name="title_activity_main">LeafLensAI</string>
+    <string name="app_name">Growora AI – Smart Plant Health Scanner &amp; Care Platform</string>
+    <string name="title_activity_main">Growora AI – Smart Plant Health Scanner &amp; Care Platform</string>
     <string name="package_name">com.leaflensai.app</string>
     <string name="custom_url_scheme">com.leaflensai.app</string>
 </resources>

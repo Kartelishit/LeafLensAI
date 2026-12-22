@@ -136,7 +136,7 @@ function FX({ onNavigate, onAddPlant }) {
     <div className="leaf-layer" aria-hidden="true">{LEAVES.map((l, i) => <div key={i} className="leaf" style={{ left: l.x, top: l.y, width: l.w, height: l.w * 1.2, '--d': l.d, '--rot': l.rot, '--dl': l.dl }}>
       <svg viewBox="0 0 100 120"><defs><linearGradient id={`lg${i}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={LEAF_FILL[l.c][0]} /><stop offset="1" stopColor={LEAF_FILL[l.c][1]} /></linearGradient></defs>
         <path d="M50 3C84 24 92 64 50 117C8 64 16 24 50 3Z" fill={`url(#lg${i})`} opacity=".55" /><path d="M50 12V108M50 40L32 30M50 62L28 50M50 40L68 30M50 62L72 50" stroke="#fff" strokeOpacity=".35" strokeWidth="1.6" fill="none" strokeLinecap="round" /></svg></div>)}</div>
-    <div className="dock"><button onClick={() => { setOpen(true); setQ(''); setSel(0); }} aria-label="Open command menu">🔎 <span className="hint">Quick actions <kbd>Ctrl K</kbd></span></button><button onClick={() => setDark(d => !d)} aria-label="Toggle dark mode">{dark ? '☀️' : '🌙'}</button></div>
+    <div className="dock"><button onClick={() => setDark(d => !d)} aria-label="Toggle dark mode">{dark ? '☀️' : '🌙'}</button></div>
     {open && <div className="cmdk-backdrop" onMouseDown={e => e.target === e.currentTarget && setOpen(false)}><div className="cmdk" role="dialog" aria-label="Quick actions">
       <input autoFocus value={q} placeholder="What do you want to do?" onChange={e => { setQ(e.target.value); setSel(0); }} onKeyDown={e => { if (e.key === 'ArrowDown') { e.preventDefault(); setSel(i => Math.min(i + 1, list.length - 1)); } if (e.key === 'ArrowUp') { e.preventDefault(); setSel(i => Math.max(i - 1, 0)); } if (e.key === 'Enter') exec(list[sel]); }} />
       <ul>{list.map((c, i) => <li key={c.t} className={i === sel ? 'sel' : ''} onMouseEnter={() => setSel(i)} onClick={() => exec(c)}><span>{c.e}</span>{c.t}<small>{c.k}</small></li>)}{!list.length && <li>No matches</li>}</ul>
@@ -350,9 +350,9 @@ export default function App() {
       ) : (
         <div className="workspace">
           <header className="workspace-header">
-            <button className="brand-lockup" onClick={() => navigate('home')} aria-label="LeafLensAI overview">
+            <button className="brand-lockup" onClick={() => navigate('home')} aria-label="Growora AI overview">
               <span className="brand-symbol"><Sprout size={23} /></span>
-              <span className="brand-type">leaflens<span>ai</span></span>
+              <span className="brand-type">Growora <span>AI</span></span>
             </button>
             <nav className="desktop-nav" aria-label="Main navigation">
               {NAV.map(item => {
@@ -376,7 +376,7 @@ export default function App() {
             {page === 'library' && <CareLibrary onArticle={setSelectedArticle} />}
             {page === 'buddy' && <ErrorBoundary key="buddy"><PlantBuddy analysis={latestAnalysis} /></ErrorBoundary>}
           </main>
-          <footer className="workspace-footer"><span>LEAFLENSAI <i>✳</i> GROW GOOD THINGS.</span><span>PLANT CARE, WITH A CLOSER LOOK.</span><span>© 2026</span></footer>
+          <footer className="workspace-footer"><span>GROWORA AI <i>✳</i> GROW GOOD THINGS.</span><span>PLANT CARE, WITH A CLOSER LOOK.</span><span>© 2026</span></footer>
           <MobileTabBar page={page} onNavigate={navigate} />
         </div>
       )}
@@ -396,7 +396,7 @@ function Landing({ onEnter, onScan, onResources }) {
         <div className="hero-image" style={{ backgroundImage: `url(${IMAGES.hero})` }} />
         <div className="hero-wash" />
         <header className="landing-header">
-          <button className="landing-logo" onClick={onEnter}><span><Sprout size={24}/></span> LEAFLENS<span className="logo-ai">AI.</span></button>
+          <button className="landing-logo" onClick={onEnter}><span><Sprout size={24}/></span> GROWORA <span className="logo-ai">AI.</span></button>
           <nav><button onClick={() => scrollTo('story')}>The idea</button><button onClick={() => scrollTo('features')}>Explore</button><button onClick={onResources}>Care library</button></nav>
           <button className="header-cta" onClick={onEnter}>Open your garden <ArrowUpRight size={16}/></button>
         </header>
@@ -407,7 +407,7 @@ function Landing({ onEnter, onScan, onResources }) {
           <div className="hero-actions"><button className="btn-primary" onClick={onScan}>Check a plant <ArrowUpRight size={17}/></button><button className="btn-quiet" onClick={() => scrollTo('features')}>Take a look around <ArrowDown size={16}/></button></div>
           <div className="hero-proof"><span><CheckCircle2 size={15}/> Clear, practical guidance</span><span><CheckCircle2 size={15}/> Made for curious growers</span></div>
         </div>
-        <div className="hero-phone-wrap" aria-label="LeafLensAI app preview">
+        <div className="hero-phone-wrap" aria-label="Growora AI app preview">
           <PhonePreview />
           <div className="floating-note note-left"><span><ScanLine size={17}/></span><b>Plant check</b><small>Look a little closer</small></div>
           <div className="floating-note note-right"><span className="coral-circle"><Sparkles size={16}/></span><b>Care, made clearer</b><small>Your next step, explained</small></div>
@@ -415,7 +415,7 @@ function Landing({ onEnter, onScan, onResources }) {
         <div className="hero-bottomline"><span>01 / A MORE THOUGHTFUL WAY TO GROW</span><span>SCROLL TO FIND YOUR GREEN THUMB <ArrowDown size={14}/></span></div>
       </section>
 
-      <section className="statement-strip" id="story"><span className="statement-star">✳</span><p>Less guessing. More growing. <em>A little more confidence with every leaf.</em></p><span className="statement-code">LEAFLENSAI / 001</span></section>
+      <section className="statement-strip" id="story"><span className="statement-star">✳</span><p>Less guessing. More growing. <em>A little more confidence with every leaf.</em></p><span className="statement-code">GROWORA AI / 001</span></section>
 
       <section className="feature-gallery" id="features">
         <div className="gallery-intro"><div><span className="eyebrow eyebrow-light">A PLANT COMPANION, NOT JUST ANOTHER APP</span><h2>REIMAGINED<br />AS A <em>LIVING GALLERY.</em></h2></div><p>From a curious first scan to the everyday rituals that help your plants thrive, every part of your growing life gets a little more thoughtful.</p></div>
@@ -424,7 +424,7 @@ function Landing({ onEnter, onScan, onResources }) {
           <article className="gallery-card gallery-rhythm" style={{ backgroundImage: `url(${IMAGES.fern})` }}><div className="gallery-overlay"/><span className="gallery-number">02 / CARE</span><div className="gallery-card-copy"><h3>Every plant<br />has a rhythm.</h3><p>Build gentler routines for water, light and everyday care.</p><button onClick={onEnter}>Explore your garden <ArrowUpRight size={16}/></button></div><div className="floating-care"><Droplets size={17}/><span>CARE ROUTINE</span><b>One day at a time</b></div></article>
           <article className="gallery-card gallery-buddy"><div className="buddy-spark">✳</div><span className="gallery-number">03 / LEARN</span><h3>Curiosity<br />looks good<br /><em>on you.</em></h3><p>Ask questions, learn the why, and make more confident plant-care decisions.</p><button onClick={onEnter}>Meet your plant buddy <ArrowUpRight size={16}/></button><div className="chat-quote">“Why are the edges of my leaves turning brown?”</div></article>
         </div>
-        <div className="gallery-footer"><span>BUILT FOR THE PLANT-CURIOUS</span><span>THE LEAFLENSAI WAY / 01—03</span></div>
+        <div className="gallery-footer"><span>BUILT FOR THE PLANT-CURIOUS</span><span>THE GROWORA AI WAY / 01—03</span></div>
       </section>
 
       <section className="experience-section">
@@ -433,10 +433,10 @@ function Landing({ onEnter, onScan, onResources }) {
           <div className="experience-panel panel-garden"><div className="panel-copy"><span>01 / YOUR SPACE</span><h3>Know your<br /><em>green crew.</em></h3><p>Keep your plants, care notes and little wins together.</p></div><PhoneGarden /></div>
           <div className="experience-panel panel-scan"><div className="panel-copy"><span>02 / A CLOSER LOOK</span><h3>Understand<br /><em>what you see.</em></h3><p>Turn a leaf photo into observations and sensible next steps.</p></div><div className="scan-photo"><img loading="lazy" decoding="async" src={IMAGES.leaves} alt="Close-up of leafy foliage"/><div className="scan-frame"><i/><i/><i/><i/></div><div className="scan-glass-card"><span>YOUR PLANT CHECK</span><b>A clearer picture starts here.</b><div className="fake-progress"><i/></div></div></div></div>
         </div>
-        <div className="bottom-callout"><div><span className="eyebrow">YOUR PLANT ERA STARTS HERE</span><h3>Ready to grow<br /><em>something good?</em></h3></div><button className="btn-primary" onClick={onEnter}>Enter LeafLensAI <ArrowUpRight size={17}/></button></div>
+        <div className="bottom-callout"><div><span className="eyebrow">YOUR PLANT ERA STARTS HERE</span><h3>Ready to grow<br /><em>something good?</em></h3></div><button className="btn-primary" onClick={onEnter}>Enter Growora AI <ArrowUpRight size={17}/></button></div>
       </section>
       <section className="landing-resource"><div><span className="eyebrow"><BookOpen size={15}/> THE GROWING GUIDE</span><h2>A little knowledge<br /><em>goes a long way.</em></h2><p>Find approachable guides for watering, light, pests, repotting and those mysterious leaves.</p></div><button className="btn-primary" onClick={onResources}>Explore the care library <ArrowUpRight size={17}/></button><div className="resource-leaves"><Leaf/><Leaf/><Leaf/></div></section>
-      <footer className="landing-footer"><button className="landing-logo" onClick={onEnter}><span><Sprout size={22}/></span> LEAFLENS<span className="logo-ai">AI.</span></button><span>GROW GOOD THINGS. TAKE NOTHING FOR GRANTED.</span><span>© LEAFLENSAI 2026</span></footer>
+      <footer className="landing-footer"><button className="landing-logo" onClick={onEnter}><span><Sprout size={22}/></span> GROWORA <span className="logo-ai">AI.</span></button><span>GROW GOOD THINGS. TAKE NOTHING FOR GRANTED.</span><span>© GROWORA AI 2026</span></footer>
     </div>
   );
 }
@@ -535,7 +535,7 @@ function PlantCheck({ onAskBuddy, onAddToGarden, analysis, setAnalysis }) {
 
 
   return <div className="page-view check-page">
-    <WorkspaceTitle eyebrow="LEAFLENSAI SCAN STUDIO" title="Every leaf has" accent="a story to tell." description="Share a clear photo and tell us what you've noticed. We'll look at the visible details and help you figure out a sensible next step." action={<div className="scan-step-count"><b>01</b><span>YOUR PLANT CHECK</span></div>}/>
+    <WorkspaceTitle eyebrow="GROWORA AI SCAN STUDIO" title="Every leaf has" accent="a story to tell." description="Share a clear photo and tell us what you've noticed. We'll look at the visible details and help you figure out a sensible next step." action={<div className="scan-step-count"><b>01</b><span>YOUR PLANT CHECK</span></div>}/>
     <div className="check-layout">
       <section className="check-form-card">
         <div className="form-card-heading"><div><span className="eyebrow">FIRST, THE PHOTO</span><h2>Let's meet your leaf.</h2><p>A sharp, well-lit image gives the model its best chance.</p></div><div className="camera-bubble"><Camera size={23}/></div></div>
@@ -606,7 +606,7 @@ function CareLibrary({ onArticle }) {
   const [category, setCategory] = useState('Everything');
   const categories = ['Everything','The basics','Light & location','Plant problems','Seasonal care'];
   const filtered = useMemo(() => ARTICLES.filter(a => (category === 'Everything' || a.category === category) && `${a.title} ${a.desc} ${a.category} ${a.tag}`.toLowerCase().includes(query.toLowerCase())), [query, category]);
-  return <div className="page-view library-page"><WorkspaceTitle eyebrow="THE LEAFLENSAI GROWING GUIDE" title="A little knowledge" accent="goes a long way." description="Approachable guides for the everyday questions, the mysterious leaves and the little rituals that help plants thrive." action={<div className="library-mark"><BookOpen size={27}/><span>THE<br/>GROWING<br/>GUIDE</span></div>}/><div className="library-hero"><div><span className="eyebrow eyebrow-light">LEARN SOMETHING LEAFY</span><h2>Good care starts<br/>with <em>good questions.</em></h2><p>Small, useful reads for growing with a little more confidence.</p></div><img loading="lazy" decoding="async" src={IMAGES.pot} alt="A plant in a pot"/></div><div className="library-toolbar"><div className="library-search"><Search size={19}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search watering, yellow leaves, light..."/><span>{filtered.length} GUIDES</span></div><div className="category-filters">{categories.map(item => <button key={item} className={category === item ? 'selected' : ''} onClick={() => setCategory(item)}>{item}</button>)}</div></div><div className="resource-grid">{filtered.map((article,i) => <ResourceCard key={article.id} article={article} featured={i===0 && category==='Everything' && !query} onClick={() => onArticle(article)}/>)}</div>{filtered.length===0 && <div className="empty-state"><Search size={35}/><h3>No guides found just yet.</h3><p>Try a different search or pick another topic.</p></div>}<div className="library-note"><Lightbulb size={24}/><div><b>A gentle reminder</b><p>Plant care isn't one-size-fits-all. Use these guides as a starting point, then notice what works for your plant and its environment.</p></div></div></div>;
+  return <div className="page-view library-page"><WorkspaceTitle eyebrow="THE GROWORA AI GROWING GUIDE" title="A little knowledge" accent="goes a long way." description="Approachable guides for the everyday questions, the mysterious leaves and the little rituals that help plants thrive." action={<div className="library-mark"><BookOpen size={27}/><span>THE<br/>GROWING<br/>GUIDE</span></div>}/><div className="library-hero"><div><span className="eyebrow eyebrow-light">LEARN SOMETHING LEAFY</span><h2>Good care starts<br/>with <em>good questions.</em></h2><p>Small, useful reads for growing with a little more confidence.</p></div><img loading="lazy" decoding="async" src={IMAGES.pot} alt="A plant in a pot"/></div><div className="library-toolbar"><div className="library-search"><Search size={19}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search watering, yellow leaves, light..."/><span>{filtered.length} GUIDES</span></div><div className="category-filters">{categories.map(item => <button key={item} className={category === item ? 'selected' : ''} onClick={() => setCategory(item)}>{item}</button>)}</div></div><div className="resource-grid">{filtered.map((article,i) => <ResourceCard key={article.id} article={article} featured={i===0 && category==='Everything' && !query} onClick={() => onArticle(article)}/>)}</div>{filtered.length===0 && <div className="empty-state"><Search size={35}/><h3>No guides found just yet.</h3><p>Try a different search or pick another topic.</p></div>}<div className="library-note"><Lightbulb size={24}/><div><b>A gentle reminder</b><p>Plant care isn't one-size-fits-all. Use these guides as a starting point, then notice what works for your plant and its environment.</p></div></div></div>;
 }
 
 function ResourceCard({ article, featured, onClick }) {

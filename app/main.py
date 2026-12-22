@@ -286,7 +286,7 @@ def analyze_with_gemini(image_bytes, plant_name="", symptoms=""):
     image_part = types.Part.from_bytes(data=image_bytes, mime_type="image/jpeg")
 
     prompt = f"""
-You are LeafLensAI, an expert plant pathologist and friendly gardening coach.
+You are Growora AI, an expert plant pathologist and friendly gardening coach.
 Look carefully at the attached photo and give the person a clear, useful answer.
 
 User hints (may be empty, never trust them over the photo):
@@ -601,7 +601,7 @@ async def plant_buddy(payload: LeafLensChatRequest):
     if not payload.message.strip():
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
 
-    prompt = f"""You are Plant Buddy in LeafLensAI.
+    prompt = f"""You are Plant Buddy in Growora AI.
 Give friendly, accurate, concise plant-care advice.
 Do not invent diagnoses or claim to have seen an image not provided.
 
@@ -644,7 +644,7 @@ RESPONSE STYLE:
         raise HTTPException(status_code=502, detail="Plant Buddy is temporarily unavailable. Please try again.")
 
     print("Plant Buddy SUCCESS:", engine)
-    return {"success": True, "reply": reply, "assistant": "LeafLensAI Plant Buddy"}
+    return {"success": True, "reply": reply, "assistant": "Growora AI Plant Buddy"}
 
 
 @app.get("/test-gemini")
