@@ -50,11 +50,14 @@ def _extract_openrouter_text(result):
     raise RuntimeError("OpenRouter returned empty content (finish_reason=%s)" % choices[0].get("finish_reason"))
 
 
-def openrouter_text(prompt, max_tokens=700, temperature=0.3):
+def openrouter_text(prompt, max_tokens=1500, temperature=0.3):
     if not OPENROUTER_API_KEY:
         raise RuntimeError("OPENROUTER_API_KEY is missing")
     models = [m.strip() for m in (OPENROUTER_MODEL or "").split(",") if m.strip()]
     models += [m for m in OPENROUTER_FALLBACK_MODELS if m not in models]
+    # openrouter/free picks a free model per request, so a second try can reach another one.
+    if "openrouter/free" in models:
+        models.append("openrouter/free")
     if not models:
         raise RuntimeError("No OpenRouter model configured")
     last_error = None
@@ -225,6 +228,25 @@ def generate_json(contents):
 
 
 
+_discovered_models = []
+
+
+def available_gemini_models():
+    """Flash models (version 3+) this API key can list, newest first. Cached."""
+    if not _discovered_models:
+        try:
+            found = []
+            for m in gemini_client.models.list():
+                name = (m.name or "").split("/")[-1]
+                match = re.fullmatch(r"gemini-(\d+(?:\.\d+)?)-flash(-lite)?", name)
+                if match and float(match.group(1)) >= 3 and "generateContent" in (m.supported_actions or []):
+                    found.append((float(match.group(1)), name))
+            _discovered_models.extend(name for _, name in sorted(found, reverse=True))
+        except Exception as exc:
+            print("Could not list Gemini models:", type(exc).__name__, str(exc)[:200])
+    return _discovered_models
+
+
 def gemini_generate_with_fallback(*args, **kwargs):
     if gemini_client is None:
         raise RuntimeError("Gemini is not configured")
@@ -232,11 +254,17 @@ def gemini_generate_with_fallback(*args, **kwargs):
     original_model = kwargs.pop("model", GEMINI_MODEL)
     candidates = list(dict.fromkeys([
         original_model,
-        "gemini-3.1-flash-lite"
+        "gemini-3.1-flash-lite",
+        "gemini-3.5-flash-lite",
+        "gemini-3.6-flash",
+        *available_gemini_models()
     ]))
 
     errors = []
-    for model_name in candidates:
+    # Two passes: a busy model (503/429) often recovers within seconds.
+    for attempt, model_name in [(a, m) for a in range(2) for m in candidates]:
+        if attempt == 1 and model_name == candidates[0]:
+            time.sleep(2)
         try:
             response = gemini_client.models.generate_content(
                 *args, model=model_name, **kwargs
@@ -600,7 +628,7 @@ RESPONSE STYLE:
 
     reply, engine = None, None
     try:
-        reply = await run_in_threadpool(openrouter_text, prompt, max_tokens=700, temperature=0.3)
+        reply = await run_in_threadpool(openrouter_text, prompt, max_tokens=1500, temperature=0.3)
         engine = "openrouter:" + str(OPENROUTER_MODEL)
     except Exception as e:
         print("Plant Buddy OpenRouter FAILED:", type(e).__name__, str(e))
